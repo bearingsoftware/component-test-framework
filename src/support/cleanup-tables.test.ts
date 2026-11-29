@@ -16,6 +16,16 @@ describe('parseCleanupTables', () => {
       schema: 'public',
       keep: DEFAULT_KEEP_TABLES,
       assertEmptyAtStart: false,
+      restartIdentity: true,
+    })
+  })
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('sets restartIdentity %s from the option', (restartIdentity, want) => {
+    expect(parseCleanupTables({ discover: true, restartIdentity })).toMatchObject({
+      restartIdentity: want,
     })
   })
 
@@ -35,6 +45,7 @@ describe('parseCleanupTables', () => {
     [{ discover: true, schema: '' }, /schema/],
     [{ discover: true, keep: 'x' }, /keep/],
     [{ discover: true, keep: [1] }, /keep/],
+    [{ discover: true, restartIdentity: 'no' }, /restartIdentity must be a boolean/],
   ])('rejects %j', (value, message) => {
     expect(() => parseCleanupTables(value as never)).toThrow(message)
   })

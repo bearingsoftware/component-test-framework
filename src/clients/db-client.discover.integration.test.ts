@@ -60,6 +60,21 @@ describe.skipIf(!url)('DbClient table discovery (COMPONENT-37)', () => {
     await admin.query(`DELETE FROM ${q('parents')}`)
   })
 
+  it('keeps identities rising with restartIdentity false and restarts them by default', async () => {
+    const insert = async () =>
+      Number(
+        (await admin.query(`INSERT INTO ${q('parents')} (name) VALUES ('x') RETURNING id`)).rows[0]
+          .id,
+      )
+    await db.cleanDiscovered({ schema, keep, restartIdentity: false })
+    const first = await insert()
+    await db.cleanDiscovered({ schema, keep, restartIdentity: false })
+    expect(await insert()).toBeGreaterThan(first)
+    await db.cleanDiscovered({ schema, keep })
+    expect(await insert()).toBe(1)
+    await db.cleanDiscovered({ schema, keep })
+  })
+
   it('re-discovers when a cached table has gone missing', async () => {
     const fresh = new DbClient(url)
     try {
