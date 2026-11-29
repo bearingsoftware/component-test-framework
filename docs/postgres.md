@@ -25,8 +25,11 @@ registerHooks({
 | `schema` | `public` | The schema to read |
 | `keep` | _(none)_ | Tables to leave alone, added to the migration tables that are always kept: `schema_migrations`, `goose_db_version`, `flyway_schema_history`, `knex_migrations`, `_prisma_migrations`, `alembic_version`, `django_migrations`, `_sqlx_migrations`, `__diesel_schema_migrations`, `SequelizeMeta`, `__EFMigrationsHistory`, `refinery_schema_history` and a few more. Names match exactly, case included |
 | `assertEmptyAtStart` | `false` | Fail a worker's first scenario, and only that one, naming every discovered table that already has rows. When workers share a database, give each its own (`workerIsolation.database`), or another worker's seeds trip it |
+| `restartIdentity` | `true` | Whether the cleanup also restarts sequences (`RESTART IDENTITY`), so ids start again at 1 after each scenario. Set `false` when consumers cache rows by id and must not see an id reused. The list form never restarts identities |
 
 Discovery takes the schema's base tables (views and partitions are left out) and empties them after each scenario with one `TRUNCATE ... RESTART IDENTITY`, so foreign keys among them need no ordering. It never touches a table outside the configured schema. If any table that is not discovered (a kept table, or one in another schema) has a foreign key to a discovered table, discovery fails naming each `schema.child -> schema.parent` pair: add the child to discovery, drop the foreign key, or stop using `discover`. Unlike the DELETE used for a list, TRUNCATE costs more per scenario on a large schema.
+
+With `restartIdentity: false` the TRUNCATE leaves sequences alone, so new ids keep rising across scenarios. The list form already keeps identities, since it uses DELETE.
 
 The list is read once per run and then reused. An empty result is not remembered, so a service that applies its schema after the first hook is picked up once its tables exist, and a table dropped since the last read triggers one re-read. A table created later than the first non-empty read is not noticed until then.
 
