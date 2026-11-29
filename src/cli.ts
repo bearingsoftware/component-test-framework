@@ -64,10 +64,12 @@ Commands:
                                     (with --statuses, or any status is unasserted)
       --json                        Print the result as JSON, including statuses and statusGaps
 
-  gate --min <N> --log <path>     Fail unless the last Cucumber summary line shows at least N
+  gate --min <N> --log <path> [--max-skipped <N>]
+                                  Fail unless the last Cucumber summary line shows at least N
                                   passed and nothing failed, ambiguous, undefined or pending
       --log <path|->                Cucumber output to read; - reads stdin
       --suite <name>                Name shown in the result (default: cucumber)
+      --max-skipped <N>             Fail when more than N scenarios are skipped (default: any)
 
   steps                           List every step the framework can register, from what its
                                   register...Steps functions register
@@ -607,6 +609,7 @@ export function gate(
       min: { type: 'string' },
       log: { type: 'string' },
       suite: { type: 'string' },
+      'max-skipped': { type: 'string' },
     },
   })
   if (positionals.length > 0) throw new UsageError('gate takes options only')
@@ -614,13 +617,16 @@ export function gate(
   if (!values.log) throw new UsageError('gate needs --log')
   if (!/^\d+$/.test(values.min)) throw new UsageError(`--min is not a count: '${values.min}'`)
   const min = Number(values.min)
+  if (values['max-skipped'] !== undefined && !/^\d+$/.test(values['max-skipped']))
+    throw new UsageError(`--max-skipped is not a count: '${values['max-skipped']}'`)
+  const maxSkipped = values['max-skipped'] === undefined ? undefined : Number(values['max-skipped'])
 
   const output = values.log === '-' ? readStdin() : fs.readFileSync(values.log, 'utf8')
   const summary = parseCucumberSummary(output)
   if (!summary) throw new Error(`no cucumber scenario summary in ${values.log}`)
   if (summary.total === 0) throw new Error(`cucumber ran 0 scenarios in ${values.log}`)
   const suite = values.suite ?? 'cucumber'
-  const result = checkGate(summary.counts, min)
+  const result = checkGate(summary.counts, min, maxSkipped)
   const skipped = result.skipped > 0 ? `, ${result.skipped} skipped` : ''
   console.log(`gate ${suite}: ${result.passed}/${min} passed${skipped}`)
   for (const problem of result.problems) console.error(`gate ${suite}: ${problem}`)

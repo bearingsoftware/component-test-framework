@@ -40,13 +40,17 @@ export function parseCucumberSummary(output: string): CucumberSummary | undefine
   return last
 }
 
-export function checkGate(counts: CucumberCounts, min: number): GateResult {
+/** `maxSkipped` caps skipped scenarios; leave it unset to allow any number. */
+export function checkGate(counts: CucumberCounts, min: number, maxSkipped?: number): GateResult {
   const passed = counts.passed ?? 0
+  const skipped = counts.skipped ?? 0
   const problems: string[] = []
   if (passed < min) problems.push(`expected at least ${min} passed, got ${passed}`)
   for (const status of BLOCKING) {
     const n = counts[status] ?? 0
     if (n > 0) problems.push(`${n} ${status}`)
   }
-  return { passed, skipped: counts.skipped ?? 0, problems }
+  if (maxSkipped !== undefined && skipped > maxSkipped)
+    problems.push(`expected at most ${maxSkipped} skipped, got ${skipped}`)
+  return { passed, skipped, problems }
 }
