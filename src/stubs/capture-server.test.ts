@@ -92,6 +92,17 @@ describe('http', () => {
     expect(seen).toEqual([503, 500, 204, 200])
   })
 
+  it('records the status each request was answered with', async () => {
+    const s = await start({ kind: 'http' })
+    await call(`${s.url}/`)
+    expect(s.requests()[0].response).toEqual({ status: 200 })
+    s.script({ respond: [200, 503] })
+    await call(`${s.url}/`)
+    await call(`${s.url}/`)
+    expect(s.requests().map((r) => r.response?.status)).toEqual([200, 200, 503])
+    expect(s.requests()[2].response).toEqual({ status: 503 })
+  })
+
   it('repeats a bare status until reset', async () => {
     const s = await start({ kind: 'http' })
     s.script({ respond: 429 })
@@ -198,8 +209,15 @@ describe('https', () => {
     s.script({ respond: 201 })
     const r = await call(`${s.url}/x`, { method: 'POST', body: 'hi', ca: s.ca })
     expect(r.status).toBe(201)
-    expect(s.requests()[0]).toMatchObject({ path: '/x', text: 'hi' })
+    expect(s.requests()[0]).toMatchObject({ path: '/x', text: 'hi', response: { status: 201 } })
     await expect(call(`${s.url}/x`)).rejects.toThrow()
+  })
+
+  it.skipIf(!hasOpenssl)('records the status over https too', async () => {
+    const s = await start({ kind: 'https', tls: 'self-signed' })
+    s.script({ respond: [503] })
+    await call(`${s.url}/x`, { ca: s.ca })
+    expect(s.requests()[0].response).toEqual({ status: 503 })
   })
 })
 
@@ -222,6 +240,7 @@ describe('tcp', () => {
     await send('<14>two')
     await eventuallyHas(s, 2)
     expect(s.requests({ bodyIncludes: 'two' })).toHaveLength(1)
+    expect('response' in s.requests()[0]).toBe(false)
     expect(() => s.script({ respond: 200 })).toThrow(/never replies/)
   })
 })
@@ -285,5 +304,6 @@ describe('udp', () => {
     again.close()
     await eventuallyHas(s, 2)
     expect(s.requests({ bodyIncludes: 'after' })).toHaveLength(1)
+    expect('response' in s.requests()[0]).toBe(false)
   })
 })
