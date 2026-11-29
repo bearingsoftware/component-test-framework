@@ -23,7 +23,13 @@ export const DEFAULT_KEEP_TABLES = [
 
 export type CleanupPlan =
   | { kind: 'list'; tables: string[] }
-  | { kind: 'discover'; schema: string; keep: string[]; assertEmptyAtStart: boolean }
+  | {
+      kind: 'discover'
+      schema: string
+      keep: string[]
+      assertEmptyAtStart: boolean
+      restartIdentity: boolean
+    }
 
 /** Normalise `cleanupTables`, throwing on a malformed discovery object. */
 export function parseCleanupTables(
@@ -34,17 +40,21 @@ export function parseCleanupTables(
   if (typeof value !== 'object' || value === null || value.discover !== true) {
     throw new Error('cleanupTables must be a list of table names or { discover: true, … }')
   }
-  const { schema = 'public', keep = [], assertEmptyAtStart = false } = value
+  const { schema = 'public', keep = [], assertEmptyAtStart = false, restartIdentity = true } = value
   if (typeof schema !== 'string' || schema === '') {
     throw new Error('cleanupTables.schema must be a non-empty string')
   }
   if (!Array.isArray(keep) || keep.some((t) => typeof t !== 'string')) {
     throw new Error('cleanupTables.keep must be a list of table names')
   }
+  if (typeof restartIdentity !== 'boolean') {
+    throw new Error('cleanupTables.restartIdentity must be a boolean')
+  }
   return {
     kind: 'discover',
     schema,
     keep: [...DEFAULT_KEEP_TABLES, ...keep],
     assertEmptyAtStart: Boolean(assertEmptyAtStart),
+    restartIdentity,
   }
 }

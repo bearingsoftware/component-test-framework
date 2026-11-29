@@ -128,6 +128,8 @@ export interface DiscoverTablesOptions {
   keep?: string[]
   /** Fail the first scenario of each worker naming every discovered table that already has rows. Needs a database per worker when workers share one. Default false. */
   assertEmptyAtStart?: boolean
+  /** Reset sequences with `RESTART IDENTITY` after each scenario, so ids start again at 1. The list form never restarts identities. Default true. */
+  restartIdentity?: boolean
 }
 
 /** Framework configuration — consumers provide their project-specific values. */
