@@ -37,6 +37,12 @@ export interface OidcIssuerOptions {
   portEnv?: string
   /** A path under the host that the issuer's URL carries, such as `/realms/test`. Default none. */
   issuerPath?: string
+  /**
+   * The base URL a browser reaches the issuer at, when it differs from `url` (a compose stack, where the
+   * service calls `issuer:8080`). Only `authorization_endpoint` uses it; `iss`, `token_endpoint`,
+   * `jwks_uri` and `userinfo_endpoint` stay on `url` because the service under test calls those server-side.
+   */
+  publicUrl?: string
   users: OidcUser[]
   clients?: OidcClient[]
 }
@@ -47,6 +53,12 @@ export interface OidcIssuer {
   /** `http://127.0.0.1:<port>` */
   readonly url: string
   readonly port: number
+  /** The browser-facing base URL: the `publicUrl` option, or `url` when it isn't set. */
+  readonly publicUrl: string
+  /** The next `/authorize` signs in this user, whatever `login_hint` says. Used once; a second call replaces it. */
+  nextUser(sub: string): void
+  /** The next ID token minted with a nonce (a code exchange) carries this one instead. Used once. */
+  nextNonce(value: string): void
   /** Merge claims into a user's ID tokens and `/userinfo`, replacing any claim of the same name. */
   setClaims(sub: string, claims: Record<string, unknown>): void
   /** Sign with a new key from now on. Earlier keys stay in the JWKS, so tokens already issued still verify. */
@@ -130,6 +142,19 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
   if (issuerPath !== '' && !issuerPath.startsWith('/')) {
     throw new Error(`issuerPath "${issuerPath}" must start with "/"`)
   }
+  let publicUrl: string | undefined
+  if (options.publicUrl !== undefined) {
+    let parsed: URL | undefined
+    try {
+      parsed = new URL(options.publicUrl)
+    } catch {
+      parsed = undefined
+    }
+    if (parsed?.protocol !== 'http:' && parsed?.protocol !== 'https:') {
+      throw new Error(`publicUrl "${options.publicUrl}" is not an absolute http(s) URL`)
+    }
+    publicUrl = options.publicUrl.replace(/\/+$/, '')
+  }
   const users = new Map(options.users.map((u) => [u.sub, structuredClone(u)]))
   const clients = options.clients
   const keys: SigningKey[] = [await newKey()]
@@ -137,6 +162,8 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
   const refreshTokens = new Map<string, Grant>()
   const accessTokens = new Map<string, string>()
   let issuer = ''
+  let forcedUser: string | undefined
+  let forcedNonce: string | undefined
 
   const claimsFor = (user: OidcUser): Record<string, unknown> => ({
     sub: user.sub,
@@ -150,6 +177,11 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
   const idToken = (user: OidcUser, grant: Grant, withNonce: boolean): string => {
     const key = keys[keys.length - 1]
     const now = Math.floor(Date.now() / 1000)
+    let nonce = grant.nonce
+    if (withNonce && forcedNonce !== undefined) {
+      nonce = forcedNonce
+      forcedNonce = undefined
+    }
     const claims = {
       ...claimsFor(user),
       iss: issuer,
@@ -158,7 +190,7 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
       iat: now,
       nbf: now,
       exp: now + TOKEN_LIFETIME_S,
-      ...(withNonce && grant.nonce !== undefined ? { nonce: grant.nonce } : {}),
+      ...(withNonce && nonce !== undefined ? { nonce } : {}),
     }
     const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: key.kid }))
     const input = `${header}.${b64url(JSON.stringify(claims))}`
@@ -211,12 +243,16 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
     }
     const hint = q.get('login_hint')
     const all = [...users.values()]
+    const forced = forcedUser
+    forcedUser = undefined
     const user =
-      hint !== null
-        ? all.find((u) => u.sub === hint || u.email === hint)
-        : all.length === 1
-          ? all[0]
-          : undefined
+      forced !== undefined
+        ? users.get(forced)
+        : hint !== null
+          ? all.find((u) => u.sub === hint || u.email === hint)
+          : all.length === 1
+            ? all[0]
+            : undefined
     if (user === undefined) {
       redirectError(res, redirect, state, 'access_denied')
       return
@@ -334,7 +370,7 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
       case 'GET /.well-known/openid-configuration':
         json(res, 200, {
           issuer,
-          authorization_endpoint: `${issuer}/authorize`,
+          authorization_endpoint: `${publicUrl === undefined ? issuer : publicUrl + issuerPath}/authorize`,
           token_endpoint: `${issuer}/token`,
           userinfo_endpoint: `${issuer}/userinfo`,
           jwks_uri: `${issuer}/jwks`,
@@ -380,6 +416,14 @@ export async function startOidcIssuer(options: OidcIssuerOptions): Promise<OidcI
     issuer,
     url,
     port,
+    publicUrl: publicUrl ?? url,
+    nextUser(sub) {
+      if (!users.has(sub)) throw new Error(`unknown user '${sub}'`)
+      forcedUser = sub
+    },
+    nextNonce(value) {
+      forcedNonce = value
+    },
     setClaims(sub, claims) {
       const user = users.get(sub)
       if (user === undefined) throw new Error(`no OIDC user with sub "${sub}"`)
