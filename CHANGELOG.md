@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.25](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.24...v0.3.25) (2026-11-30)
+
+
+### Features
+
+* **cli:** add gate --max-skipped ([7f4e260](https://github.com/bearingsoftware/component-test-framework/commit/7f4e2607884cf6fc911ca12e6d4a15378e38df3c))
+* **cli:** gate --max-skipped ([a9edf7b](https://github.com/bearingsoftware/component-test-framework/commit/a9edf7b50f2eab9a0238c81d29fd4b725e0b3390))
+* **oidc:** nextUser, nextNonce and publicUrl on the issuer ([c64b2cd](https://github.com/bearingsoftware/component-test-framework/commit/c64b2cd2599f790a8fe6f7c483bed3bcb390cdbc))
+* **oidc:** nextUser, nextNonce and publicUrl on the issuer ([9cd168b](https://github.com/bearingsoftware/component-test-framework/commit/9cd168b9f97267728728b0abba10ece6b3af80e2))
+* **openapi:** export responseSchemaFor and the spec loader ([f6dd617](https://github.com/bearingsoftware/component-test-framework/commit/f6dd6178e62e7706c8206c40d16417460bc79cfd))
+* **openapi:** export the response-schema helpers from the openapi entry ([a213cd8](https://github.com/bearingsoftware/component-test-framework/commit/a213cd837e3e00b9fec2f2d608d4468855bdb32b))
+* **postgres:** add cleanupTables restartIdentity option ([7b7ac26](https://github.com/bearingsoftware/component-test-framework/commit/7b7ac26f616f51ac95ea6a59b484e6a07f052cdb))
+* **postgres:** cleanupTables restartIdentity option ([4302610](https://github.com/bearingsoftware/component-test-framework/commit/4302610538ea21c9f9440e5ca7415be287945d3a))
+* **stubs:** record the status each captured http request was answered with ([257c652](https://github.com/bearingsoftware/component-test-framework/commit/257c65257dc93ddc038ca6aa32c48ba269b294db))
+* **stubs:** record the status each http request was answered with ([32ec575](https://github.com/bearingsoftware/component-test-framework/commit/32ec5759d72546ead55f50ba3de524878c0d23b3))
+* **stubs:** tls capture kind and octet-counting framing ([35ce217](https://github.com/bearingsoftware/component-test-framework/commit/35ce217ff46182e854aa38066c2381a0bf8c38cc))
+* **stubs:** tls capture kind and octet-counting framing ([f459474](https://github.com/bearingsoftware/component-test-framework/commit/f45947480442eab7aaa2f7110d2e8ba27204f708))
+
+
+### Bug Fixes
+
+* **openapi:** validate templated stub bodies against the schema ([0db4bba](https://github.com/bearingsoftware/component-test-framework/commit/0db4bbaa3840842af40c0e9858e05cfd8def7b2a))
+* **openapi:** validate templated stub bodies in ctf stubs --check ([c55c708](https://github.com/bearingsoftware/component-test-framework/commit/c55c708ab024cb31125abbfa2de5fe67bdd96ca4))
+
 ## [0.3.24](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.23...v0.3.24) (2026-11-24)
 
 
