@@ -189,12 +189,17 @@ export class DbClient {
    * schema) has a foreign key to a discovered table. Retries on deadlock like {@link cleanTables}.
    */
   async cleanDiscovered(
-    { schema, keep = [] }: { schema: string; keep?: string[] },
+    {
+      schema,
+      keep = [],
+      restartIdentity = true,
+    }: { schema: string; keep?: string[]; restartIdentity?: boolean },
     opts?: { maxAttempts?: number; baseDelayMs?: number },
   ): Promise<void> {
     const maxAttempts = opts?.maxAttempts ?? 4
     const baseDelayMs = opts?.baseDelayMs ?? 50
     const key = JSON.stringify([schema, keep])
+    const identity = restartIdentity ? ' RESTART IDENTITY' : ''
     let rediscovered = false
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       let tables = this.discovered.get(key)
@@ -204,9 +209,7 @@ export class DbClient {
         this.discovered.set(key, tables)
       }
       try {
-        await this.pool.query(
-          `TRUNCATE ${tables.map(qualified(schema)).join(', ')} RESTART IDENTITY`,
-        )
+        await this.pool.query(`TRUNCATE ${tables.map(qualified(schema)).join(', ')}${identity}`)
         return
       } catch (err) {
         if (isUndefinedTable(err) && !rediscovered) {
