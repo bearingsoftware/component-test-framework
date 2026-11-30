@@ -1,7 +1,13 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
-import { findOperation, loadSpecDetail, type DetailedOperation, type SpecResponse } from './spec'
+import {
+  documentedResponse,
+  findOperation,
+  loadSpecDetail,
+  type DetailedOperation,
+  type SpecResponse,
+} from './spec'
 import { namedOperations } from './generate'
 import { validateSchema } from './schema'
 import type { Problem } from './check'
@@ -236,12 +242,6 @@ function operationOf(request: Mapping, operations: DetailedOperation[]): Found {
   return { ops: candidates }
 }
 
-function documented(op: DetailedOperation, status: number): SpecResponse | undefined {
-  const exact = op.responses.find((r) => r.status === String(status))
-  const range = op.responses.find((r) => r.status.toUpperCase() === `${String(status)[0]}XX`)
-  return exact ?? range ?? op.responses.find((r) => r.status === 'default')
-}
-
 /**
  * Check the WireMock mappings in `<dir>/mappings` against a spec, generated
  * or hand-written: each must go to a spec operation, answer with a status
@@ -320,9 +320,9 @@ function checkMapping(
   const status = typeof reply.status === 'number' ? reply.status : 200
   const describe = (list: DetailedOperation[]) =>
     `${list.map((op) => op.method).join('|')} ${list[0].path}`
-  const responses = ops.flatMap((op) => documented(op, status) ?? [])
+  const responses = ops.flatMap((op) => documentedResponse(op, status) ?? [])
   if (responses.length === 0) return add(`${describe(ops)} doesn't document a ${status} response`)
-  const label = describe(ops.filter((op) => documented(op, status)))
+  const label = describe(ops.filter((op) => documentedResponse(op, status)))
   // A response without a schema puts no limit on the body, but it can't excuse a body that is wrong for another.
   const schemas = responses.flatMap((r) => r.schema ?? [])
   if (schemas.length === 0) return

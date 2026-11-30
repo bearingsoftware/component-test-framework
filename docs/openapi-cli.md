@@ -123,6 +123,30 @@ npx ctf audit-coverage backend/openapi.yaml --features features --statuses --fai
 
 The same functions are exported from `@bearingsoftware/component-test-framework/openapi` for scripts of your own.
 
+## Validating responses in your own steps
+
+Load the spec once, then check each response against the schema documented for its status:
+
+```ts
+import {
+  loadSpecDetail,
+  responseSchemaFor,
+  validateSchema,
+} from '@bearingsoftware/component-test-framework/openapi'
+
+const detail = loadSpecDetail('openapi.yaml')
+
+const res = await fetch(`${baseUrl}/orders/${id}`)
+const body = await res.json()
+const schema = responseSchemaFor(detail, 'getOrder', res.status)
+if (schema) {
+  const errors = validateSchema(body, schema, detail.resolve)
+  expect(errors).toEqual([])
+}
+```
+
+`responseSchemaFor` picks the documented response the way `ctf stubs` does: the exact status, then the `NXX` range, then `default`. It returns `undefined` when the status isn't documented or the response has no schema, and throws for an unknown `operationId`. `validateSchema` checks `type` (also as a list, with `nullable`), `required`, `properties`, `additionalProperties` (false or a schema), `items`, `enum`, `const`, `allOf`, `oneOf`, `anyOf` and `$ref`. It doesn't check formats, patterns or numeric and length limits.
+
 ## Detecting breaking changes: `ctf api-diff`
 
 ```sh

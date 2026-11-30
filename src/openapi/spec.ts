@@ -218,9 +218,33 @@ function walk(
   return { operations, resolve: createRefResolver(cache) }
 }
 
+export interface SpecDetail {
+  operations: DetailedOperation[]
+  resolve: RefResolver
+}
+
 /** A spec's operations with their documented responses, and a resolver for the schemas in them. */
-export function loadSpecDetail(file: string, options: LoadSpecOptions = {}) {
+export function loadSpecDetail(file: string, options: LoadSpecOptions = {}): SpecDetail {
   return walk(file, options, true)
+}
+
+export function documentedResponse(
+  op: DetailedOperation,
+  status: number,
+): SpecResponse | undefined {
+  const exact = op.responses.find((r) => r.status === String(status))
+  const range = op.responses.find((r) => r.status.toUpperCase() === `${String(status)[0]}XX`)
+  return exact ?? range ?? op.responses.find((r) => r.status === 'default')
+}
+
+export function responseSchemaFor(
+  detail: SpecDetail,
+  operationId: string,
+  status: number,
+): Located | undefined {
+  const op = detail.operations.find((o) => o.operationId === operationId)
+  if (!op) throw new Error(`unknown operationId '${operationId}'`)
+  return documentedResponse(op, status)?.schema
 }
 
 /** A spec's operations, in the order the spec lists them. */
