@@ -9,6 +9,10 @@ export interface SchemaError {
 
 type Json = Record<string, unknown>
 
+export interface SchemaOptions {
+  templates?: boolean
+}
+
 function typeOf(value: unknown): string {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
@@ -33,6 +37,7 @@ function check(
   pointer: string,
   resolve: RefResolver,
   active: Set<string>,
+  options: SchemaOptions,
 ): SchemaError[] {
   const schema = loc.value as Json
   if (typeof schema.$ref === 'string') {
@@ -41,13 +46,15 @@ function check(
     if (active.has(key)) return []
     active.add(key)
     try {
-      return check(value, resolve(schema.$ref, loc), pointer, resolve, active)
+      return check(value, resolve(schema.$ref, loc), pointer, resolve, active, options)
     } finally {
       active.delete(key)
     }
   }
   const sub = (s: unknown, v: unknown, p: string) =>
-    s && typeof s === 'object' ? check(v, { ...loc, value: s as Json }, p, resolve, active) : []
+    s && typeof s === 'object'
+      ? check(v, { ...loc, value: s as Json }, p, resolve, active, options)
+      : []
   const errors: SchemaError[] = []
   const fail = (message: string, at = pointer) => errors.push({ pointer: at, message })
 
@@ -62,10 +69,11 @@ function check(
       return errors
     }
   }
-  if (Array.isArray(schema.enum) && !schema.enum.some((e) => deepEqual(e, value))) {
+  const template = options.templates === true && typeof value === 'string' && value.includes('{{')
+  if (!template && Array.isArray(schema.enum) && !schema.enum.some((e) => deepEqual(e, value))) {
     fail(`not one of the enum values ${JSON.stringify(schema.enum)}`)
   }
-  if ('const' in schema && !deepEqual(schema.const, value)) {
+  if (!template && 'const' in schema && !deepEqual(schema.const, value)) {
     fail(`expected the constant ${JSON.stringify(schema.const)}`)
   }
 
@@ -112,11 +120,15 @@ function check(
  * `properties`, `additionalProperties` (false or a schema), `items`, `enum`, `const`,
  * `allOf`, `oneOf`, `anyOf` and `$ref`. Formats, patterns and numeric or
  * length limits aren't checked.
+ *
+ * With `templates`, a string containing `{{` is a placeholder rendered later, so
+ * it is still checked for type but not against `enum` or `const`.
  */
 export function validateSchema(
   value: unknown,
   schema: Located,
   resolve: RefResolver,
+  options: SchemaOptions = {},
 ): SchemaError[] {
-  return check(value, schema, '', resolve, new Set())
+  return check(value, schema, '', resolve, new Set(), options)
 }

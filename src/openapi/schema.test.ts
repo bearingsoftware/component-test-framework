@@ -171,4 +171,34 @@ describe('validateSchema', () => {
       { pointer: '', message: 'expected string, got integer' },
     ])
   })
+
+  it('with templates, a {{ placeholder is checked for type but not against enum or const', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        day: { type: 'string', format: 'date-time', enum: ['2020-01-01'] },
+        kind: { type: 'string', const: 'dog' },
+        count: { type: 'integer' },
+      },
+    }
+    const templated = (value: unknown) =>
+      validateSchema(
+        value,
+        { value: schema, file: path.join(__dirname, 'x.yaml'), root: schema },
+        resolve,
+        { templates: true },
+      )
+    expect(templated({ day: '{{now}}', kind: '{{kind}}' })).toEqual([])
+    expect(templated({ day: 'tomorrow', kind: 'cat' })).toEqual([
+      { pointer: '/day', message: 'not one of the enum values ["2020-01-01"]' },
+      { pointer: '/kind', message: 'expected the constant "dog"' },
+    ])
+    expect(templated({ count: '{{randomInt}}' })).toEqual([
+      { pointer: '/count', message: 'expected integer, got string' },
+    ])
+    expect(errors({ day: '{{now}}', kind: '{{kind}}' }, schema)).toEqual([
+      { pointer: '/day', message: 'not one of the enum values ["2020-01-01"]' },
+      { pointer: '/kind', message: 'expected the constant "dog"' },
+    ])
+  })
 })

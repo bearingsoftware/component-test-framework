@@ -326,6 +326,7 @@ describe('checkStubs', () => {
       warnings: [],
       allowlisted: [],
       stale: [],
+      unchecked: [],
     })
   })
 
@@ -447,7 +448,7 @@ describe('checkStubs', () => {
     expect(problems[1].message).toBe('GET /api/nope matches no operation in the spec')
   })
 
-  it('does not check a fault, a proxy, or a body that goes through response templating', () => {
+  it('does not check a fault or a proxy', () => {
     const dir = writeMappings({
       // Each has a status the spec doesn't document, which would be a finding if it were checked.
       'fault.json': {
@@ -457,14 +458,6 @@ describe('checkStubs', () => {
       'proxy.json': {
         request: { method: 'GET', url: '/api/tree' },
         response: { proxyBaseUrl: 'http://x', status: 418 },
-      },
-      'template.json': {
-        request: { method: 'GET', url: '/api/pets/1' },
-        response: {
-          status: 200,
-          transformers: ['response-template'],
-          jsonBody: { id: '{{randomInt}}', name: 'a' },
-        },
       },
     })
     expect(checkStubs(pets, dir).problems).toEqual([])
@@ -597,15 +590,80 @@ paths:
     ])
   })
 
-  it('skips a body with {{ only when told WireMock templates every response', () => {
+  it('checks a templated body with a placeholder in a string, and catches an extra property', () => {
+    const request = { method: 'GET', url: '/api/pets/1' }
+    const extra = { id: 1, name: '{{x}}', tag: 'dog', extra: 1 }
+    const fits = { id: 1, name: 'Rex', tag: '{{now}}' }
     const dir = writeMappings({
-      't.json': {
-        request: { method: 'GET', url: '/api/pets/1' },
-        response: { status: 200, jsonBody: { id: '{{randomInt}}', name: 'a' } },
+      'extra.json': {
+        request,
+        response: { status: 200, transformers: ['response-template'], jsonBody: extra },
+      },
+      'fits.json': {
+        request,
+        response: { status: 200, transformers: ['response-template'], jsonBody: fits },
+      },
+      'integer.json': {
+        request,
+        response: {
+          status: 200,
+          transformers: ['response-template'],
+          jsonBody: { id: '{{randomInt}}', name: 'a' },
+        },
+      },
+      'text.json': {
+        request,
+        response: { status: 200, transformers: ['response-template'], body: JSON.stringify(extra) },
       },
     })
-    expect(checkStubs(pets, dir).problems).toHaveLength(1)
-    expect(checkStubs(pets, dir, { templated: true }).problems).toEqual([])
+    expect(checkStubs(pets, dir).problems.map((p) => [p.key, p.message])).toEqual([
+      [
+        'extra.json',
+        "the 200 response of GET /api/pets/{petId} has a body that doesn't fit its schema, at /extra: additional property 'extra' is not allowed",
+      ],
+      [
+        'integer.json',
+        "the 200 response of GET /api/pets/{petId} has a body that doesn't fit its schema, at /id: expected integer, got string",
+      ],
+      [
+        'text.json',
+        "the 200 response of GET /api/pets/{petId} has a body that doesn't fit its schema, at /extra: additional property 'extra' is not allowed",
+      ],
+    ])
+  })
+
+  it('treats global templating like the response-template transformer', () => {
+    const request = { method: 'GET', url: '/api/pets/1' }
+    const response = { status: 200, jsonBody: { id: 1, name: '{{x}}', extra: true } }
+    const dir = writeMappings({
+      'transformer.json': {
+        request,
+        response: { ...response, transformers: ['response-template'] },
+      },
+      'global.json': { request, response },
+    })
+    const keys = (templated: boolean) =>
+      checkStubs(pets, dir, { templated }).problems.map((p) => p.key)
+    expect(keys(false)).toEqual(['global.json', 'transformer.json'])
+    expect(keys(true)).toEqual(keys(false))
+  })
+
+  it('reports a templated body that is not JSON as unchecked, not as a problem', () => {
+    const dir = writeMappings({
+      'raw.json': {
+        request: { method: 'GET', url: '/api/pets/1' },
+        response: { status: 200, transformers: ['response-template'], body: '{{{request.body}}}' },
+      },
+    })
+    const result = checkStubs(pets, dir)
+    expect(result.problems).toEqual([])
+    expect(result.unchecked).toEqual([
+      {
+        key: 'raw.json',
+        where: path.join(dir, 'mappings', 'raw.json'),
+        message: 'templated body is not JSON, so it was not checked against the schema',
+      },
+    ])
   })
 
   it('takes an allowlist by file name, and reports an entry that matches nothing as stale', () => {
@@ -727,7 +785,22 @@ describe('ctf stubs', () => {
     expect(run(['stubs', pets, '--out', dir, '--allowlist', allow]).code).toBe(2)
   })
 
-  it('--templated is for --check', () => {
+  it('prints a templated body that is not JSON as a warning, and keeps the exit code', () => {
+    const dir = writeMappings({
+      'raw.json': {
+        request: { method: 'GET', url: '/api/pets/1' },
+        response: { status: 200, transformers: ['response-template'], body: '{{{request.body}}}' },
+      },
+    })
+    const result = run(['stubs', '--check', pets, dir])
+    expect(result.code).toBe(0)
+    expect(result.out).toBe('stubs and spec agree')
+    expect(result.err).toContain(
+      `${path.join(dir, 'mappings', 'raw.json')}: warning: templated body is not JSON, so it was not checked against the schema`,
+    )
+  })
+
+  it('--templated is for --check, and still checks types', () => {
     const dir = writeMappings({
       't.json': {
         request: { method: 'GET', url: '/api/pets/1' },
@@ -735,7 +808,10 @@ describe('ctf stubs', () => {
       },
     })
     expect(run(['stubs', '--check', pets, dir]).code).toBe(1)
-    expect(run(['stubs', '--check', pets, dir, '--templated']).code).toBe(0)
+    expect(run(['stubs', '--check', pets, dir, '--templated']).code).toBe(1)
+    expect(run(['stubs', '--check', pets, dir, '--templated']).err).toContain(
+      'expected integer, got string',
+    )
     expect(run(['stubs', pets, '--out', tmpDir(), '--templated']).code).toBe(2)
   })
 

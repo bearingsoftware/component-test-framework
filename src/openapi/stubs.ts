@@ -173,6 +173,8 @@ export interface CheckStubsResult {
   allowlisted: Problem[]
   /** Allowlist entries that matched nothing: remove them. */
   stale: string[]
+  /** Templated bodies that aren't JSON, so they couldn't be checked against the schema. */
+  unchecked: Problem[]
 }
 
 type Mapping = Record<string, unknown>
@@ -260,6 +262,7 @@ export function checkStubs(
 
   const found: Problem[] = []
   const warnings: Problem[] = []
+  const unchecked: Problem[] = []
   const files = fs
     .readdirSync(mappingsDir)
     .filter((f) => f.endsWith('.json'))
@@ -267,6 +270,7 @@ export function checkStubs(
   for (const name of files) {
     const where = path.join(mappingsDir, name)
     const add = (message: string) => found.push({ key: name, where, message })
+    const note = (message: string) => unchecked.push({ key: name, where, message })
     let parsed: Mapping
     try {
       parsed = asObject(JSON.parse(fs.readFileSync(where, 'utf-8')))
@@ -284,13 +288,13 @@ export function checkStubs(
           message: `was generated from another version of ${specFile}: regenerate it with ctf stubs`,
         })
       }
-      checkMapping(mapping, operations, resolve, add, options.templated ?? false)
+      checkMapping(mapping, operations, resolve, add, note, options.templated ?? false)
     }
   }
 
   const allowlist = new Set(options.allowlist ?? [])
   const used = new Set<string>()
-  const result: CheckStubsResult = { problems: [], warnings, allowlisted: [], stale: [] }
+  const result: CheckStubsResult = { problems: [], warnings, allowlisted: [], stale: [], unchecked }
   for (const problem of found) {
     if (allowlist.has(problem.key)) {
       used.add(problem.key)
@@ -308,6 +312,7 @@ function checkMapping(
   operations: DetailedOperation[],
   resolve: Parameters<typeof validateSchema>[2],
   add: (message: string) => void,
+  note: (message: string) => void,
   templated: boolean,
 ): void {
   const found = operationOf(asObject(mapping.request), operations)
@@ -327,22 +332,24 @@ function checkMapping(
   const schemas = responses.flatMap((r) => r.schema ?? [])
   if (schemas.length === 0) return
 
+  const usesTransformer = asArray(reply.transformers).includes('response-template')
+  const templates = usesTransformer || templated
   let body: unknown
   if (reply.jsonBody !== undefined) body = reply.jsonBody
   else if (typeof reply.body === 'string') {
     try {
       body = JSON.parse(reply.body)
     } catch {
+      if (templates && reply.body.includes('{{')) {
+        note('templated body is not JSON, so it was not checked against the schema')
+      }
       return
     }
   } else return
-  // A body that goes through response templating isn't the final one.
-  if (asArray(reply.transformers).includes('response-template')) return
-  if (templated && JSON.stringify(body).includes('{{')) return
 
   // The body must fit every operation that documents the status.
   const failed = schemas
-    .map((schema) => validateSchema(body, schema, resolve))
+    .map((schema) => validateSchema(body, schema, resolve, { templates }))
     .find((errors) => errors.length > 0)
   if (!failed) return
   for (const error of failed) {

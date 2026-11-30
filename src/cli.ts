@@ -511,6 +511,7 @@ function stubs(args: string[]): number {
       console.log(JSON.stringify(result, null, 2))
     } else {
       for (const w of result.warnings) console.error(`${w.where}: warning: ${w.message}`)
+      for (const u of result.unchecked) console.error(`${u.where}: warning: ${u.message}`)
       for (const p of result.problems) console.error(`${p.where}: ${p.message}`)
       for (const key of result.stale) {
         console.error(`${values.allowlist}: '${key}' no longer matches any problem; remove it`)
