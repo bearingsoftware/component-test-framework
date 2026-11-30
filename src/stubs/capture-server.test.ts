@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, afterAll, beforeAll } from 'vitest'
 import * as dgram from 'dgram'
 import * as http from 'http'
 import * as https from 'https'
@@ -6,6 +6,7 @@ import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as net from 'net'
 import * as os from 'os'
+import * as path from 'path'
 import * as tls from 'tls'
 import { startCaptureServer } from './capture-server'
 import type { CaptureServer } from './capture-server'
@@ -27,13 +28,27 @@ interface Reply {
 
 function call(
   url: string,
-  init: { method?: string; body?: string; headers?: Record<string, string>; ca?: string } = {},
+  init: {
+    method?: string
+    body?: string
+    headers?: Record<string, string>
+    ca?: string
+    key?: string
+    cert?: string
+  } = {},
 ): Promise<Reply> {
   const mod = url.startsWith('https') ? https : http
   return new Promise((resolve, reject) => {
     const req = mod.request(
       url,
-      { method: init.method ?? 'GET', headers: init.headers, ca: init.ca, agent: false },
+      {
+        method: init.method ?? 'GET',
+        headers: init.headers,
+        ca: init.ca,
+        key: init.key,
+        cert: init.cert,
+        agent: false,
+      },
       (res) => {
         const chunks: Buffer[] = []
         res.on('data', (d: Buffer) => chunks.push(d))
@@ -475,6 +490,181 @@ describe('tls', () => {
     )
     await expect(startCaptureServer({ kind: 'https', framing: 'line' })).rejects.toThrow(
       /kinds 'tcp' and 'tls'/,
+    )
+  })
+})
+
+describe('requireClientCert', () => {
+  let dir: string
+  let caA = ''
+  let clientA: { cert: string; key: string }
+  let clientB: { cert: string; key: string }
+
+  const ssl = (...args: string[]) => execFileSync('openssl', args, { stdio: 'ignore' })
+  const make = (name: string, ca?: string) => {
+    const f = (ext: string) => path.join(dir, `${name}.${ext}`)
+    const ecKey = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes']
+    if (ca === undefined) {
+      ssl(
+        'req',
+        '-x509',
+        ...ecKey,
+        '-keyout',
+        f('key'),
+        '-out',
+        f('crt'),
+        '-days',
+        '1',
+        '-subj',
+        `/CN=${name}`,
+      )
+    } else {
+      ssl('req', '-new', ...ecKey, '-keyout', f('key'), '-out', f('csr'), '-subj', `/CN=${name}`)
+      ssl(
+        'x509',
+        '-req',
+        '-in',
+        f('csr'),
+        '-CA',
+        path.join(dir, `${ca}.crt`),
+        '-CAkey',
+        path.join(dir, `${ca}.key`),
+        '-CAcreateserial',
+        '-out',
+        f('crt'),
+        '-days',
+        '1',
+      )
+    }
+    return { cert: fs.readFileSync(f('crt'), 'utf-8'), key: fs.readFileSync(f('key'), 'utf-8') }
+  }
+
+  beforeAll(() => {
+    if (!hasOpenssl) return
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctf-mtls-test-'))
+    caA = make('ca-a').cert
+    clientA = make('client-a', 'ca-a')
+    make('ca-b')
+    clientB = make('client-b', 'ca-b')
+  })
+  afterAll(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  const until = async (cond: () => boolean) => {
+    for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 20))
+  }
+  const mtlsServer = (kind: 'https' | 'tls') =>
+    start({ kind, requireClientCert: true, clientCa: caA })
+  const tlsClient = (s: CaptureServer, id?: { cert: string; key: string }) =>
+    new Promise<tls.TLSSocket>((resolve) => {
+      const c = tls.connect({ port: s.port, host: '127.0.0.1', ca: s.ca, ...id }, () => resolve(c))
+      c.on('error', () => resolve(c))
+    })
+  const present = async (kind: 'https' | 'tls', s: CaptureServer, id?: typeof clientA) => {
+    if (kind === 'https') {
+      await call(`${s.url}/x`, { ca: s.ca, ...id }).catch(() => undefined)
+    } else {
+      const c = await tlsClient(s, id)
+      c.write('hello\n')
+      c.end()
+    }
+  }
+
+  for (const kind of ['https', 'tls'] as const) {
+    it.skipIf(!hasOpenssl)(
+      `${kind}: records the certificate a valid client presented`,
+      async () => {
+        const s = await mtlsServer(kind)
+        await present(kind, s, clientA)
+        await until(() => s.requests().length >= 1)
+        expect(s.requests()).toHaveLength(1)
+        const cert = s.requests()[0].clientCert
+        expect(cert?.subject).toContain('CN=client-a')
+        expect(cert?.fingerprint256).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/)
+        expect(s.refusals()).toEqual([])
+      },
+    )
+
+    it.skipIf(!hasOpenssl)(`${kind}: refuses a client with no certificate`, async () => {
+      const s = await mtlsServer(kind)
+      await present(kind, s)
+      await until(() => s.refusals().length >= 1)
+      await wait(50)
+      expect(s.requests()).toHaveLength(0)
+      expect(s.refusals()).toHaveLength(1)
+      expect(s.refusals()[0].reason).not.toBe('')
+    })
+
+    it.skipIf(!hasOpenssl)(`${kind}: refuses a certificate from another CA`, async () => {
+      const s = await mtlsServer(kind)
+      await present(kind, s, clientB)
+      await until(() => s.refusals().length >= 1)
+      await wait(50)
+      expect(s.requests()).toHaveLength(0)
+      expect(s.refusals()).toHaveLength(1)
+    })
+
+    it.skipIf(!hasOpenssl)(`${kind}: serves a valid client after a refusal`, async () => {
+      const s = await mtlsServer(kind)
+      await present(kind, s)
+      await until(() => s.refusals().length >= 1)
+      await present(kind, s, clientA)
+      await until(() => s.requests().length >= 1)
+      expect(s.requests()).toHaveLength(1)
+      expect(s.refusals()).toHaveLength(1)
+    })
+  }
+
+  it.skipIf(!hasOpenssl)('records nothing extra without the option', async () => {
+    const s = await start({ kind: 'https' })
+    await call(`${s.url}/x`, { ca: s.ca })
+    expect(s.requests()).toHaveLength(1)
+    expect('clientCert' in s.requests()[0]).toBe(false)
+    await call(`${s.url}/x`).catch(() => undefined)
+    await wait(50)
+    expect(s.refusals()).toEqual([])
+
+    const t = await start({ kind: 'tls' })
+    const c = await tlsClient(t)
+    c.end('x')
+    await until(() => t.requests().length >= 1)
+    expect('clientCert' in t.requests()[0]).toBe(false)
+    expect(t.refusals()).toEqual([])
+  })
+
+  it.skipIf(!hasOpenssl)('records a non-TLS probe as a refusal too', async () => {
+    const s = await mtlsServer('tls')
+    const c = net.connect(s.port, '127.0.0.1')
+    c.on('error', () => undefined)
+    c.write('GET /\n')
+    await until(() => s.refusals().length >= 1)
+    c.destroy()
+    expect(s.refusals()).toHaveLength(1)
+    expect(s.refusals()[0].reason).not.toBe('ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE')
+  })
+
+  it.skipIf(!hasOpenssl)('reset() clears refusals', async () => {
+    const s = await mtlsServer('https')
+    await present('https', s)
+    await until(() => s.refusals().length >= 1)
+    expect(s.refusals()).toHaveLength(1)
+    s.reset()
+    expect(s.refusals()).toEqual([])
+  })
+
+  it('rejects inconsistent options', async () => {
+    await expect(startCaptureServer({ kind: 'tcp', requireClientCert: true })).rejects.toThrow(
+      "requireClientCert is only for kinds 'https' and 'tls', not 'tcp'",
+    )
+    await expect(startCaptureServer({ kind: 'http', clientCa: 'x' })).rejects.toThrow(
+      "clientCa is only for kinds 'https' and 'tls', not 'http'",
+    )
+    await expect(startCaptureServer({ kind: 'https', requireClientCert: true })).rejects.toThrow(
+      'requireClientCert needs clientCa',
+    )
+    await expect(startCaptureServer({ kind: 'tls', clientCa: 'x' })).rejects.toThrow(
+      'clientCa needs requireClientCert: true',
     )
   })
 })

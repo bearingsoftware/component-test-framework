@@ -21,6 +21,8 @@ export interface CapturedRequest {
   response?: { status: number }
   /** tcp and tls `framing: 'octet-counting'` only: why the bytes in `body` are not a whole frame. */
   error?: string
+  /** https and tls with `requireClientCert`: the certificate the client presented. */
+  clientCert?: { subject: string; fingerprint256: string }
 }
 
 /** Whether `request` satisfies `match`. Fields a tcp or udp message lacks never match. */
