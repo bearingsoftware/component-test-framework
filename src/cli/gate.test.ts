@@ -152,6 +152,25 @@ describe('checkGate', () => {
       problems: [],
     })
   })
+
+  it.each([
+    {
+      name: 'no limit with skips',
+      counts: { passed: 3, skipped: 2 },
+      max: undefined,
+      problems: [],
+    },
+    { name: 'limit equal to skips', counts: { passed: 3, skipped: 2 }, max: 2, problems: [] },
+    {
+      name: 'limit one below skips',
+      counts: { passed: 3, skipped: 2 },
+      max: 1,
+      problems: ['expected at most 1 skipped, got 2'],
+    },
+    { name: 'zero limit with no skips', counts: { passed: 3, skipped: 0 }, max: 0, problems: [] },
+  ])('max skipped: $name', ({ counts, max, problems }) => {
+    expect(checkGate(counts, 3, max).problems).toEqual(problems)
+  })
 })
 
 describe('ctf gate', () => {
@@ -213,5 +232,24 @@ describe('ctf gate', () => {
   it('needs --min and --log', () => {
     expect(main(['gate', '--log', log('run.log', allPass)])).toBe(2)
     expect(main(['gate', '--min', '1'])).toBe(2)
+  })
+
+  it('fails when skipped exceeds --max-skipped', () => {
+    const file = log('run.log', withSkipped)
+    expect(main(['gate', '--min', '3', '--log', file, '--max-skipped', '1'])).toBe(0)
+    expect(main(['gate', '--min', '3', '--log', file, '--max-skipped', '0'])).toBe(1)
+    expect(err).toHaveBeenCalledWith('gate cucumber: expected at most 0 skipped, got 1')
+  })
+
+  it.each(['-1', 'one', ''])('exits 2 on --max-skipped %j', (value) => {
+    expect(
+      main(['gate', '--min', '1', '--log', log('run.log', allPass), '--max-skipped', value]),
+    ).toBe(2)
+  })
+
+  it('names a bad --max-skipped in the usage error', () => {
+    expect(() => gate(['--min', '1', '--log', '-', '--max-skipped', 'two'], () => allPass)).toThrow(
+      "--max-skipped is not a count: 'two'",
+    )
   })
 })
