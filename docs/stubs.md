@@ -22,6 +22,8 @@ await hec.stop()
 | `portEnv` | The name of an environment variable holding the port. It wins over `port` when set |
 | `framing` | `tcp` and `tls`: `'chunk'` (default), `'line'` or `'octet-counting'`, see below |
 | `tls` | `https` and `tls`: `{ cert, key }` as PEM, or `'self-signed'`, which makes a throwaway certificate with the `openssl` binary and exposes it as `server.ca` |
+| `requireClientCert` | `https` and `tls`: `true` refuses a client that presents no certificate chaining to `clientCa`. Needs `clientCa` |
+| `clientCa` | `https` and `tls`: PEM of the CA, or an array of CAs, that client certificates must chain to. Needs `requireClientCert: true` |
 
 It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: workerPort(base)`, or leave the port unset.
 
@@ -31,12 +33,25 @@ It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: wo
 |---|---|
 | `url`, `port` | Where it listens: `http://127.0.0.1:port`, `https://…`, `tcp://…`, `tls://…`, `udp://…` |
 | `requests(filter?)` | The recorded requests, oldest first, narrowed by a [match](#matching) object |
-| `reset()` | Forget the recorded requests and the scripted rules |
+| `refusals()` | https and tls with `requireClientCert`: the handshakes refused, as `{ at, reason }`, where `reason` is the error code. Empty otherwise |
+| `reset()` | Forget the recorded requests, the refusals and the scripted rules |
 | `script(rule)` | http and https: answer matching requests. See below |
 | `down()` / `up()` | Stop accepting connections, keeping the port; listen again on the same port |
 | `stop()` | Close everything, and remove the certificate files |
 
-A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json?, response?, error? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. `response` is `{ status }`, the status the server answered, and is set on http and https records only. A tcp, tls or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp or tls connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp and tls) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands. `framing: 'octet-counting'` reads RFC 6587 §3.4.1 frames, `MSG-LEN SP MSG`, where `MSG-LEN` is the byte length of the message and has no leading zero: one record per frame, whole whatever the reads split it into. A prefix that is not a valid length records the unparsed bytes with `error: 'malformed octet count'` and the server closes that connection; a connection that ends inside a frame records the buffered bytes with `error: 'truncated frame'`. `error` is set on those records only.
+A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json?, response?, error?, clientCert? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. `response` is `{ status }`, the status the server answered, and is set on http and https records only. A tcp, tls or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp or tls connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp and tls) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands. `framing: 'octet-counting'` reads RFC 6587 §3.4.1 frames, `MSG-LEN SP MSG`, where `MSG-LEN` is the byte length of the message and has no leading zero: one record per frame, whole whatever the reads split it into. A prefix that is not a valid length records the unparsed bytes with `error: 'malformed octet count'` and the server closes that connection; a connection that ends inside a frame records the buffered bytes with `error: 'truncated frame'`. `error` is set on those records only. With `requireClientCert`, https and tls records carry `clientCert: { subject, fingerprint256 }`, the certificate the client presented; no other record has the key.
+
+```typescript
+// openssl makes ca.crt, ca.key, client.crt and client.key (client.crt signed by the CA)
+const clientCa = fs.readFileSync('ca.crt', 'utf-8')
+const siem = await startCaptureServer({ kind: 'https', requireClientCert: true, clientCa })
+
+await call(siem.url, { ca: siem.ca, key: clientKey, cert: clientCert }) // an https request with the client certificate
+siem.requests()[0].clientCert?.subject // 'CN=client'
+
+await call(siem.url, { ca: siem.ca }).catch(() => undefined) // no client certificate: refused
+siem.refusals() // [{ at, reason: 'ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE' }]
+```
 
 ```typescript
 import * as tls from 'tls'
