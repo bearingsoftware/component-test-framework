@@ -6,10 +6,11 @@ import * as https from 'https'
 import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
+import * as tls from 'tls'
 import { matches } from './match'
 import type { CaptureMatch, CapturedRequest } from './match'
 
-export type CaptureKind = 'http' | 'https' | 'udp' | 'tcp'
+export type CaptureKind = 'http' | 'https' | 'udp' | 'tcp' | 'tls'
 
 export interface CaptureServerOptions {
   kind: CaptureKind
@@ -17,14 +18,15 @@ export interface CaptureServerOptions {
   port?: number
   /** Name of an environment variable holding the port. */
   portEnv?: string
-  /** `https` only: a certificate and key, or `'self-signed'` (needs the `openssl` binary). */
+  /** `https` and `tls` only: a certificate and key, or `'self-signed'` (needs the `openssl` binary). */
   tls?: { cert: string; key: string } | 'self-signed'
   /**
-   * `tcp` only. `'chunk'` (default) records each `data` event; `'line'` records
+   * `tcp` and `tls` only. `'chunk'` (default) records each `data` event; `'line'` records
    * each `\n`-terminated line (the `\n` and a preceding `\r` dropped), buffering
-   * partial lines, and a line left unfinished when the connection ends.
+   * partial lines, and a line left unfinished when the connection ends;
+   * `'octet-counting'` records each `MSG-LEN SP MSG` frame (RFC 6587 §3.4.1).
    */
-  framing?: 'chunk' | 'line'
+  framing?: 'chunk' | 'line' | 'octet-counting'
 }
 
 export interface Reply {
@@ -46,7 +48,7 @@ export interface CaptureRule {
 }
 
 export interface CaptureServer {
-  /** `http://127.0.0.1:port`, `https://…`, `tcp://…` or `udp://…`. */
+  /** `http://127.0.0.1:port`, `https://…`, `tcp://…`, `tls://…` or `udp://…`. */
   readonly url: string
   readonly port: number
   /** The certificate to trust, for `tls: 'self-signed'`. */
@@ -153,11 +155,11 @@ function record(req: http.IncomingMessage, body: Buffer): CapturedRequest {
  */
 export async function startCaptureServer(options: CaptureServerOptions): Promise<CaptureServer> {
   const { kind } = options
-  if (options.framing !== undefined && kind !== 'tcp') {
-    throw new Error(`framing is only for kind 'tcp', not '${kind}'`)
+  if (options.framing !== undefined && kind !== 'tcp' && kind !== 'tls') {
+    throw new Error(`framing is only for kinds 'tcp' and 'tls', not '${kind}'`)
   }
-  if (options.tls !== undefined && kind !== 'https') {
-    throw new Error(`tls is only for kind 'https', not '${kind}'`)
+  if (options.tls !== undefined && kind !== 'https' && kind !== 'tls') {
+    throw new Error(`tls is only for kinds 'https' and 'tls', not '${kind}'`)
   }
   const requested = resolvePort(options)
   let recorded: CapturedRequest[] = []
@@ -165,7 +167,7 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
   let boundPort = requested
   let ca: string | undefined
   let tlsMaterial: { cert: string; key: string } | undefined
-  if (kind === 'https') {
+  if (kind === 'https' || kind === 'tls') {
     if (options.tls === 'self-signed' || options.tls === undefined) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ctf-capture-'))
       try {
@@ -202,8 +204,73 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
     })
   }
 
+  const onStream = (socket: net.Socket) => {
+    const push = (d: Buffer, error?: string) => {
+      const entry: CapturedRequest = { at: new Date(), body: d, text: d.toString('utf-8') }
+      if (error !== undefined) entry.error = error
+      recorded.push(entry)
+    }
+    if (options.framing === 'line') {
+      let pending = Buffer.alloc(0)
+      socket.on('data', (d: Buffer) => {
+        pending = Buffer.concat([pending, d])
+        for (let i = pending.indexOf(10); i >= 0; i = pending.indexOf(10)) {
+          const end = i > 0 && pending[i - 1] === 13 ? i - 1 : i
+          push(pending.subarray(0, end))
+          pending = pending.subarray(i + 1)
+        }
+      })
+      socket.on('end', () => {
+        if (pending.length > 0) push(pending)
+        pending = Buffer.alloc(0)
+      })
+    } else if (options.framing === 'octet-counting') {
+      let pending = Buffer.alloc(0)
+      let broken = false
+      const isDigit = (b: number) => b >= 48 && b <= 57
+      socket.on('data', (d: Buffer) => {
+        if (broken) return
+        pending = Buffer.concat([pending, d])
+        while (pending.length > 0) {
+          let i = 0
+          let space = -1
+          let bad = pending[0] < 49 || pending[0] > 57
+          while (!bad && i < pending.length) {
+            const b = pending[i]
+            if (b === 32) {
+              space = i
+              break
+            }
+            if (!isDigit(b) || i >= 10) bad = true
+            else i++
+          }
+          if (bad) {
+            broken = true
+            push(pending, 'malformed octet count')
+            pending = Buffer.alloc(0)
+            socket.destroy()
+            return
+          }
+          if (space < 0) return
+          const start = space + 1
+          const len = Number(pending.toString('latin1', 0, space))
+          if (pending.length - start < len) return
+          push(pending.subarray(start, start + len))
+          pending = pending.subarray(start + len)
+        }
+      })
+      socket.on('end', () => {
+        if (!broken && pending.length > 0) push(pending, 'truncated frame')
+        pending = Buffer.alloc(0)
+      })
+    } else {
+      socket.on('data', push)
+    }
+    socket.on('error', () => undefined)
+  }
+
   const sockets = new Set<net.Socket>()
-  let server: http.Server | https.Server | net.Server | undefined
+  let server: http.Server | https.Server | net.Server | tls.Server | undefined
   let udp: dgram.Socket | undefined
 
   const listen = async (): Promise<void> => {
@@ -220,34 +287,16 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
       udp = s
       return
     }
-    let s: http.Server | https.Server | net.Server
+    let s: http.Server | https.Server | net.Server | tls.Server
     if (kind === 'http') s = http.createServer(onHttp)
     else if (kind === 'https') {
       s = https.createServer({ ...tlsMaterial, minVersion: 'TLSv1.2' }, onHttp)
       s.on('tlsClientError', () => undefined)
+    } else if (kind === 'tls') {
+      s = tls.createServer({ ...tlsMaterial, minVersion: 'TLSv1.2' }, onStream)
+      s.on('tlsClientError', () => undefined)
     } else {
-      s = net.createServer((socket) => {
-        const push = (d: Buffer) =>
-          recorded.push({ at: new Date(), body: d, text: d.toString('utf-8') })
-        if (options.framing === 'line') {
-          let pending = Buffer.alloc(0)
-          socket.on('data', (d: Buffer) => {
-            pending = Buffer.concat([pending, d])
-            for (let i = pending.indexOf(10); i >= 0; i = pending.indexOf(10)) {
-              const end = i > 0 && pending[i - 1] === 13 ? i - 1 : i
-              push(pending.subarray(0, end))
-              pending = pending.subarray(i + 1)
-            }
-          })
-          socket.on('end', () => {
-            if (pending.length > 0) push(pending)
-            pending = Buffer.alloc(0)
-          })
-        } else {
-          socket.on('data', push)
-        }
-        socket.on('error', () => undefined)
-      })
+      s = net.createServer(onStream)
     }
     // Raw sockets, so a connection mid-handshake can't hold close() open.
     s.on('connection', (socket: net.Socket) => {
@@ -292,7 +341,7 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
       rules = []
     },
     script(rule) {
-      if (kind === 'udp' || kind === 'tcp') {
+      if (kind === 'udp' || kind === 'tcp' || kind === 'tls') {
         throw new Error(`script() answers http and https requests; a ${kind} server never replies`)
       }
       const queue = toReplies(rule.respond)

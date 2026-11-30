@@ -6,6 +6,7 @@ import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as net from 'net'
 import * as os from 'os'
+import * as tls from 'tls'
 import { startCaptureServer } from './capture-server'
 import type { CaptureServer } from './capture-server'
 
@@ -305,5 +306,175 @@ describe('udp', () => {
     await eventuallyHas(s, 2)
     expect(s.requests({ bodyIncludes: 'after' })).toHaveLength(1)
     expect('response' in s.requests()[0]).toBe(false)
+  })
+})
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const connectOc = async (s: CaptureServer) => {
+  const c = net.connect(s.port, '127.0.0.1')
+  c.setNoDelay(true)
+  await new Promise<void>((resolve) => c.once('connect', () => resolve()))
+  return c
+}
+
+describe('tcp octet-counting framing', () => {
+  it('records a single frame', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.end('11 <34>1 hello')
+    await eventuallyHas(s, 1)
+    expect(s.requests().map((r) => r.text)).toEqual(['<34>1 hello'])
+    expect('error' in s.requests()[0]).toBe(false)
+  })
+
+  it('records two frames in one write', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.end('3 abc5 hello')
+    await eventuallyHas(s, 2)
+    expect(s.requests().map((r) => r.text)).toEqual(['abc', 'hello'])
+  })
+
+  it('records a frame written byte by byte', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    for (const ch of '11 <34>1 hello') {
+      c.write(ch)
+      await wait(5)
+    }
+    await eventuallyHas(s, 1)
+    expect(s.requests().map((r) => r.text)).toEqual(['<34>1 hello'])
+    c.end()
+  })
+
+  it('handles a length prefix split mid-digits', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.write('1')
+    await wait(30)
+    c.write('2 hello world!')
+    await eventuallyHas(s, 1)
+    expect(s.requests().map((r) => r.text)).toEqual(['hello world!'])
+    c.end()
+  })
+
+  it('counts bytes, not characters', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    const body = 'é-é'
+    expect(Buffer.byteLength(body)).toBe(5)
+    c.end(`5 ${body}2 ok`)
+    await eventuallyHas(s, 2)
+    expect(s.requests().map((r) => r.text)).toEqual([body, 'ok'])
+    expect(s.requests()[0].body.length).toBe(5)
+  })
+
+  it('records a malformed prefix, closes the connection and keeps serving', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    const closed = new Promise<void>((resolve) => c.once('close', () => resolve()))
+    c.on('error', () => undefined)
+    c.write('abc hi')
+    await closed
+    expect(s.requests()).toHaveLength(1)
+    expect(s.requests()[0]).toMatchObject({ text: 'abc hi', error: 'malformed octet count' })
+    const d = await connectOc(s)
+    d.end('2 ok')
+    await eventuallyHas(s, 2)
+    expect(s.requests()[1]).toMatchObject({ text: 'ok' })
+    expect('error' in s.requests()[1]).toBe(false)
+  })
+
+  it('treats a leading zero as malformed', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.on('error', () => undefined)
+    c.write('05 hello')
+    await eventuallyHas(s, 1)
+    expect(s.requests()).toHaveLength(1)
+    expect(s.requests()[0].error).toBe('malformed octet count')
+  })
+
+  it('records a truncated frame when the connection ends mid-frame', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.end('3 abc10 hel')
+    await eventuallyHas(s, 2)
+    await wait(30)
+    expect(s.requests().map((r) => [r.text, r.error])).toEqual([
+      ['abc', undefined],
+      ['10 hel', 'truncated frame'],
+    ])
+  })
+
+  it('records nothing extra when the connection ends between frames', async () => {
+    const s = await start({ kind: 'tcp', framing: 'octet-counting' })
+    const c = await connectOc(s)
+    c.end('3 abc')
+    await eventuallyHas(s, 1)
+    await wait(50)
+    expect(s.requests()).toHaveLength(1)
+  })
+
+  it('leaves no error key on chunk and line records', async () => {
+    for (const framing of ['chunk', 'line'] as const) {
+      const s = await start({ kind: 'tcp', framing })
+      const c = await connectOc(s)
+      c.end('a\n')
+      await eventuallyHas(s, 1)
+      expect('error' in s.requests()[0]).toBe(false)
+    }
+  })
+})
+
+describe('tls', () => {
+  const secure = (s: CaptureServer) =>
+    new Promise<tls.TLSSocket>((resolve, reject) => {
+      const c = tls.connect({ port: s.port, host: '127.0.0.1', ca: s.ca }, () => resolve(c))
+      c.on('error', reject)
+    })
+
+  it.skipIf(!hasOpenssl)('records lines over a trusted connection', async () => {
+    const s = await start({ kind: 'tls', framing: 'line' })
+    expect(s.url).toBe(`tls://127.0.0.1:${s.port}`)
+    const c = await secure(s)
+    c.end('one\ntwo\n')
+    await eventuallyHas(s, 2)
+    expect(s.requests().map((r) => r.text)).toEqual(['one', 'two'])
+    expect(() => s.script({ respond: 200 })).toThrow(/never replies/)
+  })
+
+  it.skipIf(!hasOpenssl)('records octet-counted frames', async () => {
+    const s = await start({ kind: 'tls', framing: 'octet-counting' })
+    const c = await secure(s)
+    c.end('11 <34>1 hello3 abc')
+    await eventuallyHas(s, 2)
+    expect(s.requests().map((r) => r.text)).toEqual(['<34>1 hello', 'abc'])
+  })
+
+  it.skipIf(!hasOpenssl)(
+    'goes down and up on the same port, and stops with a client open',
+    async () => {
+      const s = await start({ kind: 'tls' })
+      const port = s.port
+      await s.down()
+      await s.up()
+      expect(s.port).toBe(port)
+      const c = await secure(s)
+      c.on('error', () => undefined)
+      c.write('hi')
+      await eventuallyHas(s, 1)
+      await s.stop()
+    },
+  )
+
+  it('rejects tls on tcp and framing on https', async () => {
+    await expect(startCaptureServer({ kind: 'tcp', tls: 'self-signed' })).rejects.toThrow(
+      /kinds 'https' and 'tls'/,
+    )
+    await expect(startCaptureServer({ kind: 'https', framing: 'line' })).rejects.toThrow(
+      /kinds 'tcp' and 'tls'/,
+    )
   })
 })

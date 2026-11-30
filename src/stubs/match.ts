@@ -19,6 +19,8 @@ export interface CapturedRequest {
   json?: unknown
   /** http and https only: what the server answered. */
   response?: { status: number }
+  /** tcp and tls `framing: 'octet-counting'` only: why the bytes in `body` are not a whole frame. */
+  error?: string
 }
 
 /** Whether `request` satisfies `match`. Fields a tcp or udp message lacks never match. */
