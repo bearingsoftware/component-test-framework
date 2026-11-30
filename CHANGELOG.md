@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.26](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.25...v0.3.26) (2026-11-30)
+
+
+### Features
+
+* **stubs:** optional mTLS for https and tls capture servers ([7e63e2f](https://github.com/bearingsoftware/component-test-framework/commit/7e63e2fc5dc089acdd4ad54bf82905c86d6d0ad9))
+
 ## [0.3.25](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.24...v0.3.25) (2026-11-30)
 
 
