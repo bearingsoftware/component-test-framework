@@ -633,6 +633,17 @@ describe('requireClientCert', () => {
     expect(t.refusals()).toEqual([])
   })
 
+  it.skipIf(!hasOpenssl)('records a non-TLS probe as a refusal too', async () => {
+    const s = await mtlsServer('tls')
+    const c = net.connect(s.port, '127.0.0.1')
+    c.on('error', () => undefined)
+    c.write('GET /\n')
+    await until(() => s.refusals().length >= 1)
+    c.destroy()
+    expect(s.refusals()).toHaveLength(1)
+    expect(s.refusals()[0].reason).not.toBe('ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE')
+  })
+
   it.skipIf(!hasOpenssl)('reset() clears refusals', async () => {
     const s = await mtlsServer('https')
     await present('https', s)

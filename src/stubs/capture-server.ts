@@ -64,7 +64,7 @@ export interface CaptureServer {
   /** The certificate to trust, for `tls: 'self-signed'`. */
   readonly ca?: string
   requests(filter?: CaptureMatch): CapturedRequest[]
-  /** https and tls with `requireClientCert`: handshakes refused. Empty otherwise. */
+  /** Any failed handshake when `requireClientCert` is on (cert refusals, non-TLS probes, clients that drop mid-handshake); filter on `reason`. Empty otherwise. */
   refusals(): CaptureRefusal[]
   /** Forget the recorded requests, the refusals and the scripted rules. */
   reset(): void
