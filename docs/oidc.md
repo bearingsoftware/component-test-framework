@@ -39,6 +39,33 @@ ID tokens carry `iss`, `aud`, `sub`, `email`, `email_verified`, `name`, `groups`
 - `issuer.setClaims(sub, claims)` merges claims into that user's next tokens and `/userinfo`, replacing any claim of the same name.
 - `issuer.rotateKey()` signs with a new `kid` from then on. Old keys stay in `/jwks`, so tokens issued earlier still verify.
 
+## Steering the next sign-in
+
+- `issuer.nextUser(sub)` makes the next `/authorize` sign in that user, whatever `login_hint` says, so the client doesn't have to send one. It applies once; calling it again before then replaces it. An unknown `sub` throws. After that the `login_hint` and single-user rules apply again.
+- `issuer.nextNonce(value)` makes the next ID token minted from a code exchange carry `value` as its `nonce` instead of the one the authorize request sent. It applies once. Use it to check that the client rejects a nonce mismatch. Refresh tokens carry no nonce, so they don't use it.
+
+```typescript
+issuer.nextUser('u2') // the next sign-in is u2, with or without a login_hint
+issuer.nextNonce('not-what-you-sent') // the next ID token has a forged nonce
+```
+
+Nothing in the framework resets the issuer between scenarios, so a slot that wasn't used stays set. Use them in the scenario that needs them.
+
+## A browser-facing URL
+
+In a compose stack the browser reaches the issuer at `localhost:9000`, while the service under test reaches it at `issuer:8080`. Set `publicUrl` so the discovery document sends the browser to the first:
+
+```typescript
+const issuer = await startOidcIssuer({
+  port: 9000,
+  publicUrl: 'http://localhost:9000', // an absolute http(s) URL; a trailing "/" is dropped
+  users: [{ sub: 'u1', email: 'u1@example.test' }],
+})
+issuer.publicUrl // 'http://localhost:9000'; equal to issuer.url when the option isn't set
+```
+
+Only `authorization_endpoint` moves, to `publicUrl` plus `issuerPath` plus `/authorize`. `iss`, `token_endpoint`, `jwks_uri` and `userinfo_endpoint` stay on `url`, because the service calls them server-side and the token's `iss` has to match the issuer the service was configured with.
+
 ## Steps
 
 Opt-in, like the Mailpit steps:

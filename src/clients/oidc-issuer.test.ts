@@ -277,6 +277,114 @@ describe('startOidcIssuer', () => {
     expect(await res.json()).toMatchObject({ error: 'invalid_client' })
   })
 
+  describe('nextUser', () => {
+    const TWO = [USER, { sub: 'u2', email: 'u2@example.test' }]
+    const subOf = async (issuer: OidcIssuer, extra: Record<string, string>) => {
+      const { back, verifier } = await login(issuer, extra)
+      const body = (await (
+        await tokenRequest(issuer, {
+          grant_type: 'authorization_code',
+          code: back.searchParams.get('code') as string,
+          redirect_uri: REDIRECT,
+          code_verifier: verifier,
+        })
+      ).json()) as { id_token: string }
+      return (await verifyJwt(issuer, body.id_token)).claims.sub
+    }
+
+    it('overrides login_hint once, then the hint applies again', async () => {
+      const issuer = await start({ users: TWO })
+      issuer.nextUser('u2')
+      expect(await subOf(issuer, { login_hint: 'u1' })).toBe('u2')
+      expect(await subOf(issuer, { login_hint: 'u1' })).toBe('u1')
+    })
+
+    it('throws on an unknown sub', async () => {
+      const issuer = await start({ users: TWO })
+      expect(() => issuer.nextUser('ghost')).toThrow("unknown user 'ghost'")
+    })
+
+    it('lets the last call win', async () => {
+      const issuer = await start({ users: TWO })
+      issuer.nextUser('u1')
+      issuer.nextUser('u2')
+      expect(await subOf(issuer, { login_hint: 'u1' })).toBe('u2')
+      expect(await subOf(issuer, { login_hint: 'u1' })).toBe('u1')
+    })
+  })
+
+  it('nextNonce forges the next id_token nonce only', async () => {
+    const issuer = await start()
+    const nonceOf = async () => {
+      const { back, verifier } = await login(issuer)
+      const body = (await (
+        await tokenRequest(issuer, {
+          grant_type: 'authorization_code',
+          code: back.searchParams.get('code') as string,
+          redirect_uri: REDIRECT,
+          code_verifier: verifier,
+        })
+      ).json()) as { id_token: string }
+      return (await verifyJwt(issuer, body.id_token)).claims.nonce
+    }
+    issuer.nextNonce('forged')
+    expect(await nonceOf()).toBe('forged')
+    expect(await nonceOf()).toBe('n-1')
+  })
+
+  describe('publicUrl', () => {
+    const discovery = async (issuer: OidcIssuer) =>
+      (await (await fetch(`${issuer.issuer}/.well-known/openid-configuration`)).json()) as Record<
+        string,
+        unknown
+      >
+
+    it('moves only authorization_endpoint, and defaults to url', async () => {
+      const issuer = await start({
+        issuerPath: '/realms/test',
+        publicUrl: 'http://localhost:9000/',
+      })
+      expect(issuer.publicUrl).toBe('http://localhost:9000')
+      expect(await discovery(issuer)).toMatchObject({
+        issuer: issuer.issuer,
+        authorization_endpoint: 'http://localhost:9000/realms/test/authorize',
+        token_endpoint: `${issuer.issuer}/token`,
+        jwks_uri: `${issuer.issuer}/jwks`,
+        userinfo_endpoint: `${issuer.issuer}/userinfo`,
+      })
+      const plain = await start()
+      expect(plain.publicUrl).toBe(plain.url)
+    })
+
+    it('rejects a URL that is not absolute http(s)', async () => {
+      await expect(startOidcIssuer({ users: [USER], publicUrl: 'nope' })).rejects.toThrow(
+        'publicUrl',
+      )
+      await expect(
+        startOidcIssuer({ users: [USER], publicUrl: 'ftp://localhost' }),
+      ).rejects.toThrow('publicUrl')
+    })
+
+    it('leaves discovery unchanged when unset', async () => {
+      const issuer = await start({ issuerPath: '/realms/test' })
+      const base = issuer.issuer
+      expect(await discovery(issuer)).toEqual({
+        issuer: base,
+        authorization_endpoint: `${base}/authorize`,
+        token_endpoint: `${base}/token`,
+        userinfo_endpoint: `${base}/userinfo`,
+        jwks_uri: `${base}/jwks`,
+        response_types_supported: ['code'],
+        subject_types_supported: ['public'],
+        id_token_signing_alg_values_supported: ['RS256'],
+        grant_types_supported: ['authorization_code', 'refresh_token'],
+        code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+        scopes_supported: ['openid', 'email', 'profile'],
+      })
+    })
+  })
+
   it('needs a user', async () => {
     await expect(startOidcIssuer({ users: [] })).rejects.toThrow('at least one user')
   })
