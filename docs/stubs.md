@@ -17,11 +17,11 @@ await hec.stop()
 
 | Option | Meaning |
 |---|---|
-| `kind` | `'http'`, `'https'`, `'tcp'` or `'udp'` |
+| `kind` | `'http'`, `'https'`, `'tcp'`, `'tls'` or `'udp'`. `tls` is a raw TCP sink over TLS, such as syslog over TLS (RFC 5425) |
 | `port` | The port to listen on. `0` or unset picks a free one; read it back from `server.port` |
 | `portEnv` | The name of an environment variable holding the port. It wins over `port` when set |
-| `framing` | `tcp` only: `'chunk'` (default) or `'line'`, see below |
-| `tls` | `https` only: `{ cert, key }` as PEM, or `'self-signed'`, which makes a throwaway certificate with the `openssl` binary and exposes it as `server.ca` |
+| `framing` | `tcp` and `tls`: `'chunk'` (default), `'line'` or `'octet-counting'`, see below |
+| `tls` | `https` and `tls`: `{ cert, key }` as PEM, or `'self-signed'`, which makes a throwaway certificate with the `openssl` binary and exposes it as `server.ca` |
 
 It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: workerPort(base)`, or leave the port unset.
 
@@ -29,18 +29,28 @@ It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: wo
 
 | Member | Meaning |
 |---|---|
-| `url`, `port` | Where it listens: `http://127.0.0.1:port`, `https://…`, `tcp://…`, `udp://…` |
+| `url`, `port` | Where it listens: `http://127.0.0.1:port`, `https://…`, `tcp://…`, `tls://…`, `udp://…` |
 | `requests(filter?)` | The recorded requests, oldest first, narrowed by a [match](#matching) object |
 | `reset()` | Forget the recorded requests and the scripted rules |
 | `script(rule)` | http and https: answer matching requests. See below |
 | `down()` / `up()` | Stop accepting connections, keeping the port; listen again on the same port |
 | `stop()` | Close everything, and remove the certificate files |
 
-A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json?, response? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. `response` is `{ status }`, the status the server answered, and is set on http and https records only. A tcp or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp only) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands.
+A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json?, response?, error? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. `response` is `{ status }`, the status the server answered, and is set on http and https records only. A tcp, tls or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp or tls connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp and tls) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands. `framing: 'octet-counting'` reads RFC 6587 §3.4.1 frames, `MSG-LEN SP MSG`, where `MSG-LEN` is the byte length of the message and has no leading zero: one record per frame, whole whatever the reads split it into. A prefix that is not a valid length records the unparsed bytes with `error: 'malformed octet count'` and the server closes that connection; a connection that ends inside a frame records the buffered bytes with `error: 'truncated frame'`. `error` is set on those records only.
+
+```typescript
+import * as tls from 'tls'
+
+const syslog = await startCaptureServer({ kind: 'tls', framing: 'octet-counting' })
+const client = tls.connect({ port: syslog.port, host: '127.0.0.1', ca: syslog.ca })
+client.end('11 <34>1 hello') // "<34>1 hello" is 11 bytes
+// ... once the server has read it ...
+syslog.requests()[0].text // '<34>1 hello'
+```
 
 ## Scripting
 
-`script({ match?, respond, once? })` adds a rule. The first rule that matches the request and still has answers left decides the reply; with none, the answer is `200` (http and https). tcp and udp servers accept and never reply, and `script` on them throws.
+`script({ match?, respond, once? })` adds a rule. The first rule that matches the request and still has answers left decides the reply; with none, the answer is `200` (http and https). tcp, tls and udp servers accept and never reply, and `script` on them throws.
 
 - `respond: 503` answers every match with 503.
 - `respond: [503, 503, 200]` answers matches in that order. Only matching requests use up the list; once it is spent the rule stops applying.
@@ -57,7 +67,7 @@ hec.requests()[1].response?.status // 503
 
 ## Matching
 
-`{ path?, method?, query?, header?, bodyIncludes? }`: every field given must hold. `path` is the exact path without the query string, `method` ignores case, `query` and `header` compare values exactly (header names ignore case) and `bodyIncludes` looks in the text. A field a tcp or udp record lacks (`path`, `method`, `query`, `header`) never matches.
+`{ path?, method?, query?, header?, bodyIncludes? }`: every field given must hold. `path` is the exact path without the query string, `method` ignores case, `query` and `header` compare values exactly (header names ignore case) and `bodyIncludes` looks in the text. A field a tcp, tls or udp record lacks (`path`, `method`, `query`, `header`) never matches.
 
 The steps take the same thing as a string, `;`-separated terms:
 
