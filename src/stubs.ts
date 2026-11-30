@@ -4,6 +4,7 @@
 export { startCaptureServer } from './stubs/capture-server'
 export type {
   CaptureKind,
+  CaptureRefusal,
   CaptureRule,
   CaptureServer,
   CaptureServerOptions,

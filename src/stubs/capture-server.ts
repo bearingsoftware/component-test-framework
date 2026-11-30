@@ -27,6 +27,16 @@ export interface CaptureServerOptions {
    * `'octet-counting'` records each `MSG-LEN SP MSG` frame (RFC 6587 §3.4.1).
    */
   framing?: 'chunk' | 'line' | 'octet-counting'
+  /** `https` and `tls` only: refuse a client that presents no certificate chaining to `clientCa`. */
+  requireClientCert?: boolean
+  /** `https` and `tls` only: PEM of the CA or CAs client certificates must chain to; needs `requireClientCert`. */
+  clientCa?: string | string[]
+}
+
+/** https and tls with `requireClientCert`: a handshake the server refused. */
+export interface CaptureRefusal {
+  at: Date
+  reason: string
 }
 
 export interface Reply {
@@ -54,7 +64,9 @@ export interface CaptureServer {
   /** The certificate to trust, for `tls: 'self-signed'`. */
   readonly ca?: string
   requests(filter?: CaptureMatch): CapturedRequest[]
-  /** Forget the recorded requests and the scripted rules. */
+  /** https and tls with `requireClientCert`: handshakes refused. Empty otherwise. */
+  refusals(): CaptureRefusal[]
+  /** Forget the recorded requests, the refusals and the scripted rules. */
   reset(): void
   /** http and https only. The first rule that matches and still has answers left decides. */
   script(rule: CaptureRule): void
@@ -121,6 +133,12 @@ function resolvePort(options: CaptureServerOptions): number {
   return port
 }
 
+function peerCert(socket: net.Socket): CapturedRequest['clientCert'] {
+  const cert = (socket as tls.TLSSocket).getPeerX509Certificate()
+  if (!cert) return undefined
+  return { subject: cert.subject.replace(/\n/g, ', '), fingerprint256: cert.fingerprint256 }
+}
+
 function record(req: http.IncomingMessage, body: Buffer): CapturedRequest {
   const url = new URL(req.url ?? '/', 'http://stub')
   const headers: Record<string, string> = {}
@@ -161,7 +179,20 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
   if (options.tls !== undefined && kind !== 'https' && kind !== 'tls') {
     throw new Error(`tls is only for kinds 'https' and 'tls', not '${kind}'`)
   }
+  for (const name of ['requireClientCert', 'clientCa'] as const) {
+    if (options[name] !== undefined && kind !== 'https' && kind !== 'tls') {
+      throw new Error(`${name} is only for kinds 'https' and 'tls', not '${kind}'`)
+    }
+  }
+  if (options.requireClientCert === true && options.clientCa === undefined) {
+    throw new Error('requireClientCert needs clientCa')
+  }
+  if (options.clientCa !== undefined && options.requireClientCert !== true) {
+    throw new Error('clientCa needs requireClientCert: true')
+  }
+  const mtls = options.requireClientCert === true
   const requested = resolvePort(options)
+  let refused: CaptureRefusal[] = []
   let recorded: CapturedRequest[] = []
   let rules: ActiveRule[] = []
   let boundPort = requested
@@ -196,6 +227,7 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
     req.on('data', (d: Buffer) => chunks.push(d))
     req.on('end', () => {
       const entry = record(req, Buffer.concat(chunks))
+      if (mtls) entry.clientCert = peerCert(req.socket)
       const reply = answer(entry)
       entry.response = { status: reply.status }
       recorded.push(entry)
@@ -205,8 +237,10 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
   }
 
   const onStream = (socket: net.Socket) => {
+    const clientCert = mtls ? peerCert(socket) : undefined
     const push = (d: Buffer, error?: string) => {
       const entry: CapturedRequest = { at: new Date(), body: d, text: d.toString('utf-8') }
+      if (mtls) entry.clientCert = clientCert
       if (error !== undefined) entry.error = error
       recorded.push(entry)
     }
@@ -287,14 +321,24 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
       udp = s
       return
     }
+    const tlsOptions = {
+      ...tlsMaterial,
+      minVersion: 'TLSv1.2' as const,
+      ...(mtls && { requestCert: true, rejectUnauthorized: true, ca: options.clientCa }),
+    }
+    const onRefused = mtls
+      ? (err: Error & { code?: string }) => {
+          refused.push({ at: new Date(), reason: err.code ?? err.message })
+        }
+      : () => undefined
     let s: http.Server | https.Server | net.Server | tls.Server
     if (kind === 'http') s = http.createServer(onHttp)
     else if (kind === 'https') {
-      s = https.createServer({ ...tlsMaterial, minVersion: 'TLSv1.2' }, onHttp)
-      s.on('tlsClientError', () => undefined)
+      s = https.createServer(tlsOptions, onHttp)
+      s.on('tlsClientError', onRefused)
     } else if (kind === 'tls') {
-      s = tls.createServer({ ...tlsMaterial, minVersion: 'TLSv1.2' }, onStream)
-      s.on('tlsClientError', () => undefined)
+      s = tls.createServer(tlsOptions, onStream)
+      s.on('tlsClientError', onRefused)
     } else {
       s = net.createServer(onStream)
     }
@@ -336,8 +380,10 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
     },
     ca,
     requests: (filter) => recorded.filter((r) => matches(r, filter)),
+    refusals: () => [...refused],
     reset() {
       recorded = []
+      refused = []
       rules = []
     },
     script(rule) {
