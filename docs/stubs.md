@@ -33,7 +33,7 @@ It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: wo
 |---|---|
 | `url`, `port` | Where it listens: `http://127.0.0.1:port`, `https://…`, `tcp://…`, `tls://…`, `udp://…` |
 | `requests(filter?)` | The recorded requests, oldest first, narrowed by a [match](#matching) object |
-| `refusals()` | Any failed handshake when `requireClientCert` is on, as `{ at, reason }` with `reason` the error code: cert refusals, non-TLS probes (`ERR_SSL_HTTP_REQUEST`), clients that drop mid-handshake (`ECONNRESET`). Filter on `reason`: a missing cert is `ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE`, and a cert from the wrong CA was seen as `ECONNRESET`. Empty otherwise |
+| `refusals()` | Any failed handshake when `requireClientCert` is on, as `{ at, reason }` with `reason` the error code: cert refusals, non-TLS probes (`ERR_SSL_HTTP_REQUEST`), clients that drop mid-handshake (`ECONNRESET`). Filter on `reason`: a missing cert is `ERR_SSL_PEER_DID_NOT_RETURN_A_CERTIFICATE`, and a cert from the wrong CA has been observed as `ECONNRESET`, but that varies with TLS version and timing, so count refusals rather than assert that reason. Empty otherwise |
 | `reset()` | Forget the recorded requests, the refusals and the scripted rules |
 | `script(rule)` | http and https: answer matching requests. See below |
 | `down()` / `up()` | Stop accepting connections, keeping the port; listen again on the same port |
