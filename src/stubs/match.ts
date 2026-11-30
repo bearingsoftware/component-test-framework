@@ -17,6 +17,8 @@ export interface CapturedRequest {
   body: Buffer
   text: string
   json?: unknown
+  /** http and https only: what the server answered. */
+  response?: { status: number }
 }
 
 /** Whether `request` satisfies `match`. Fields a tcp or udp message lacks never match. */

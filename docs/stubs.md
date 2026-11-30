@@ -36,7 +36,7 @@ It listens on `127.0.0.1`. Under [`workerIsolation`](parallel.md) pass `port: wo
 | `down()` / `up()` | Stop accepting connections, keeping the port; listen again on the same port |
 | `stop()` | Close everything, and remove the certificate files |
 
-A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. A tcp or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp only) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands.
+A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, text, json?, response? }`. `json` is set when the content type says JSON and the body parses. Header names are lower case. `response` is `{ status }`, the status the server answered, and is set on http and https records only. A tcp or udp record has `at`, `body` and `text` only: each `data` chunk of a tcp connection and each datagram is one record, so a sender that splits messages across writes is seen in pieces. Pass `framing: 'line'` (tcp only) to get one record per `\n`-terminated line instead: a trailing `\r` is dropped, partial lines are buffered, and a line the connection ends without finishing is recorded as it stands.
 
 ## Scripting
 
@@ -46,6 +46,14 @@ A recorded request is `{ at, method?, path?, query?, headers?, body: Buffer, tex
 - `respond: [503, 503, 200]` answers matches in that order. Only matching requests use up the list; once it is spent the rule stops applying.
 - `respond: [{ status: 429, body: '{"retry":1}', headers: { 'retry-after': '1' } }]` sets a body and headers.
 - `once: true` answers one matching request, then the rule is spent.
+
+The status each request got is on its record, so a test can check what the service actually received back:
+
+```typescript
+hec.script({ match: { path: '/services/collector/event' }, respond: [200, 503] })
+// ... exercise the service twice ...
+hec.requests()[1].response?.status // 503
+```
 
 ## Matching
 

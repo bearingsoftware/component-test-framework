@@ -194,8 +194,9 @@ export async function startCaptureServer(options: CaptureServerOptions): Promise
     req.on('data', (d: Buffer) => chunks.push(d))
     req.on('end', () => {
       const entry = record(req, Buffer.concat(chunks))
-      recorded.push(entry)
       const reply = answer(entry)
+      entry.response = { status: reply.status }
+      recorded.push(entry)
       res.writeHead(reply.status, reply.headers)
       res.end(reply.body)
     })
