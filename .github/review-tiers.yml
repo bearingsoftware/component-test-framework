@@ -24,6 +24,9 @@ tiers:
       require_provenance: false
 release:
   heads: ["release-please--*"]
+  author: "bearingsoftware-release[bot]"
+  paths: [".release-please-manifest.json", "CHANGELOG.md", "package.json", "package-lock.json"]
+  version_files: ["package.json", "package-lock.json"]
 attestation:
   label: tier2-self-reviewed
   permitted: ["chattersley"]
