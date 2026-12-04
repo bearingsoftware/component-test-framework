@@ -81,16 +81,16 @@ evidence:
   permissions:
     contents: read
   steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v7
       with:
         node-version: '24'
         cache: npm
     - run: npm ci --ignore-scripts
     - run: npx ctf evidence --base origin/${{ github.base_ref }} --spec openapi.yaml --features features --out evidence
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: ctf-evidence
         path: evidence
