@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.27](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.26...v0.3.27) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update ioredis to v6 ([5ebf90f](https://github.com/bearingsoftware/component-test-framework/commit/5ebf90fb6e257a821f7a90aa809bd54c45fafe89))
+
 ## [0.3.26](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.25...v0.3.26) (2026-11-30)
 
 
