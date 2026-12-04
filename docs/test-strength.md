@@ -97,10 +97,10 @@ test-strength:
   # Advisory: never a required check.
   continue-on-error: true
   steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - uses: actions/setup-node@v6
+    - uses: actions/setup-node@v7
       with:
         node-version: '24'
         cache: npm
@@ -116,7 +116,7 @@ test-strength:
         npx ctf evidence --base origin/${{ github.base_ref }} --spec openapi.yaml
         --features features --test-strength strength/test-strength.json --out evidence
     - run: cat strength/test-strength.md >> "$GITHUB_STEP_SUMMARY"
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: test-strength
         path: |
