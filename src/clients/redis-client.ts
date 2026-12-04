@@ -167,7 +167,7 @@ export class RedisClient {
     }: { timeoutMs?: number; intervalMs?: number; until?: () => boolean | Promise<boolean> } = {},
   ): Promise<number> {
     const deadline = Date.now() + timeoutMs
-    let heard = 0
+    let heard: number
     for (;;) {
       heard = await this.client.publish(channel, message)
       if (heard > 0 && (!until || (await until()))) return heard

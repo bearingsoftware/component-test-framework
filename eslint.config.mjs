@@ -19,6 +19,8 @@ export default defineConfig([
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+      // Wrapping errors without `cause` is deliberate; adding it would change thrown error objects.
+      'preserve-caught-error': 'off',
     },
   },
   prettierConfig,
