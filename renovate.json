@@ -1,4 +1,11 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>bearingsoftware/renovate-config"]
+  "extends": ["local>bearingsoftware/renovate-config"],
+  "packageRules": [
+    {
+      "description": "Temporary hold, remove on or after 2027-01-07. typescript-eslint 8.75 peers typescript <6.1.0, so TypeScript 7 can't install without --force (#140). Renovate has no expiring ignore, so this rule is removed by hand.",
+      "matchDepNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
+  ]
 }
