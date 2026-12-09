@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.28](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.27...v0.3.28) (2026-12-09)
+
+
+### Bug Fixes
+
+* **hooks:** relaunch once when the first browser launch hangs ([bb71cd4](https://github.com/bearingsoftware/component-test-framework/commit/bb71cd49bce950d75fb570ea61708a0b97c51c15))
+* **hooks:** relaunch once when the first browser launch hangs ([d65528f](https://github.com/bearingsoftware/component-test-framework/commit/d65528f34e0a41a34408766fe5456e22868e06de))
+
 ## [0.3.27](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.26...v0.3.27) (2026-12-04)
 
 
