@@ -102,9 +102,41 @@ describe('launchUi (COMPONENT-41)', () => {
 
   it('names browserForWorker and the connected flag when it hangs', async () => {
     const { deps } = harness(fakeBrowser(true, async () => ctx()))
-    await expect(launchUi({ launchTimeoutMs: 20 }, { ...deps, getBrowser: never })).rejects.toThrow(
+    const getBrowser = vi.fn(never)
+    await expect(launchUi({ launchTimeoutMs: 20 }, { ...deps, getBrowser })).rejects.toThrow(
       /browserForWorker.*20ms.*connected: false/,
     )
+    expect(getBrowser).toHaveBeenCalledTimes(2)
+  })
+
+  it('relaunches once when browserForWorker hangs, then succeeds', async () => {
+    const good = fakeBrowser(true, async () => ctx())
+    const getBrowser = vi.fn().mockImplementationOnce(never).mockResolvedValueOnce(good)
+    const abandonLaunch = vi.fn()
+    const { deps } = harness(good)
+    const out = await launchUi({ launchTimeoutMs: 20 }, { ...deps, getBrowser, abandonLaunch })
+    expect(out.browser).toBe(good)
+    expect(getBrowser).toHaveBeenCalledTimes(2)
+    expect(abandonLaunch).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the browserForWorker relaunch when less than two minimum attempts remain', async () => {
+    vi.useFakeTimers()
+    try {
+      const good = fakeBrowser(true, async () => ctx())
+      const getBrowser = vi.fn().mockImplementationOnce(never).mockResolvedValueOnce(good)
+      const { deps } = harness(good)
+      const p = launchUi(
+        { launchTimeoutMs: 10_000, uiSetupTimeoutMs: 12_000 },
+        { ...deps, getBrowser },
+      ).catch((e: Error) => e)
+      await vi.advanceTimersByTimeAsync(12_000)
+      const err = (await p) as Error
+      expect(err.message).toMatch(/browserForWorker did not finish.*retry skipped/)
+      expect(getBrowser).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('names newPage and the connected flag when it hangs', async () => {

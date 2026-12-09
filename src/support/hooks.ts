@@ -201,7 +201,7 @@ export interface UiLaunchOptions {
  * Browser, context and page for a @ui scenario. One deadline of
  * `uiSetupTimeoutMs` covers everything; each call gets the smaller of
  * `launchTimeoutMs` and the time left less 1s. A disconnected browser or a
- * hung newContext is relaunched once, and only if two minimum attempts of
+ * hung browserForWorker or newContext is relaunched once, and only if two minimum attempts of
  * time remain.
  */
 export async function launchUi(
@@ -253,7 +253,8 @@ export async function launchUi(
     return await attempt()
   } catch (err) {
     const stale = deps.peekBrowser()
-    const retry = err instanceof LaunchTimeout && err.call === 'newContext'
+    const retry =
+      err instanceof LaunchTimeout && (err.call === 'newContext' || err.call === 'browserForWorker')
     if (!retry && stale?.isConnected() !== false) throw err
     if (remaining() < 2 * MIN_ATTEMPT_MS) {
       throw new Error(
