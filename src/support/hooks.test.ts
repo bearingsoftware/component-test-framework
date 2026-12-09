@@ -208,12 +208,15 @@ describe('launchUi (COMPONENT-41)', () => {
       const start = Date.now()
       const { deps } = harness(fakeBrowser(true, async () => ctx()))
       let failedAt = 0
-      const p = launchUi({}, { ...deps, getBrowser: never }).catch(
+      const getBrowser = vi.fn(never)
+      const p = launchUi({}, { ...deps, getBrowser }).catch(
         (e: Error) => ((failedAt = Date.now()), e),
       )
       await vi.advanceTimersByTimeAsync(hookTimeout)
       const err = (await p) as Error
       expect(err.message).toMatch(/browserForWorker did not finish/)
+      expect(getBrowser).toHaveBeenCalledTimes(2)
+      expect(failedAt - start).toBeGreaterThanOrEqual(29_000)
       expect(failedAt - start).toBeLessThan(hookTimeout)
     } finally {
       vi.useRealTimers()
