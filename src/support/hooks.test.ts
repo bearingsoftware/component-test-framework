@@ -201,6 +201,25 @@ describe('launchUi (COMPONENT-41)', () => {
     }
   })
 
+  it('worst case with a hung browserForWorker throws the named error before the hook timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const hookTimeout = uiHookTimeout({})
+      const start = Date.now()
+      const { deps } = harness(fakeBrowser(true, async () => ctx()))
+      let failedAt = 0
+      const p = launchUi({}, { ...deps, getBrowser: never }).catch(
+        (e: Error) => ((failedAt = Date.now()), e),
+      )
+      await vi.advanceTimersByTimeAsync(hookTimeout)
+      const err = (await p) as Error
+      expect(err.message).toMatch(/browserForWorker did not finish/)
+      expect(failedAt - start).toBeLessThan(hookTimeout)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('skips the relaunch when less than two minimum attempts remain', async () => {
     vi.useFakeTimers()
     try {

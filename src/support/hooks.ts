@@ -201,8 +201,8 @@ export interface UiLaunchOptions {
  * Browser, context and page for a @ui scenario. One deadline of
  * `uiSetupTimeoutMs` covers everything; each call gets the smaller of
  * `launchTimeoutMs` and the time left less 1s. A disconnected browser or a
- * hung browserForWorker or newContext is relaunched once, and only if two minimum attempts of
- * time remain.
+ * hung browserForWorker or newContext is relaunched once, and only if two
+ * minimum attempts of time remain.
  */
 export async function launchUi(
   options: UiLaunchOptions,
