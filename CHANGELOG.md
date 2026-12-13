@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.29](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.28...v0.3.29) (2026-12-13)
+
+
+### Bug Fixes
+
+* **coverage:** serialise __coverage__ to one string in the page ([5f053be](https://github.com/bearingsoftware/component-test-framework/commit/5f053be02a9d0c592db69ad620371202e5e167c3))
+* **coverage:** serialise __coverage__ to one string in the page ([12a2e45](https://github.com/bearingsoftware/component-test-framework/commit/12a2e456bd7cf5f6faa981a2245f86649193d821))
+
 ## [0.3.28](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.27...v0.3.28) (2026-12-09)
 
 
