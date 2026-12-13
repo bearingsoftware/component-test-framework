@@ -30,7 +30,7 @@ function fakePage(options: { url?: string; loads?: boolean; coverage?: unknown }
     }),
     waitForFunction: vi.fn(async () => {
       if (options.coverage === undefined) throw new Error('timeout')
-      return { jsonValue: async () => options.coverage }
+      return { jsonValue: async () => JSON.stringify(options.coverage) }
     }),
   } as unknown as Page
 }
