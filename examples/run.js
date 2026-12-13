@@ -116,6 +116,11 @@ async function main() {
     if (!installed) throw new Error('installing into the temporary project failed')
 
     const bin = (name) => path.join(project, 'node_modules', '.bin', name)
+    // The project gets the newest @playwright/test, whose browser build can
+    // differ from the repo's; install it the way the scaffold's Next: says.
+    if (!run(bin('playwright'), ['install', 'chromium'], project)) {
+      throw new Error('installing the browser for the temporary project failed')
+    }
     for (const pieces of [undefined, 'postgres', 'redis', 'mailpit', 'spa']) {
       const label = `ctf init${pieces ? ` --with ${pieces}` : ''}`
       console.log(`\n== ${label}`)

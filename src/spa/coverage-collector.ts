@@ -105,16 +105,23 @@ export function createCoverageCollector(options: CoverageCollectorOptions): Cove
     })
     const loadMs = Date.now() - started
 
-    const coverage = (await page
+    // Serialised in the page as one string: jsonValue() on the object itself
+    // walks every counter through Playwright's serialiser and, on a loaded
+    // host, blocked the event loop past the After hook timeout (SECREPO-1337).
+    const json = (await page
       .waitForFunction(
-        () => (globalThis as unknown as { __coverage__?: unknown }).__coverage__,
+        () => {
+          const c = (globalThis as unknown as { __coverage__?: unknown }).__coverage__
+          return c ? JSON.stringify(c) : undefined
+        },
         undefined,
         {
           timeout: evalTimeout,
         },
       )
       .then((handle) => handle.jsonValue())
-      .catch(() => undefined)) as CoverageMapData | undefined
+      .catch(() => undefined)) as string | undefined
+    const coverage = json ? (JSON.parse(json) as CoverageMapData) : undefined
 
     if (!coverage) {
       // Let what was observed point at the likely cause, rather than
