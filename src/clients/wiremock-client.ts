@@ -90,7 +90,7 @@ export class WireMockClient {
   }
 
   /**
-   * `fetch`, retried once at once when the connection fails before any response.
+   * `fetch`, retried once, immediately when the connection fails before any response.
    * The far end may have closed a pooled keep-alive socket (SECREPO-1429). Only
    * for idempotent calls; a timeout or an HTTP response is never retried.
    */
