@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.30](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.29...v0.3.30) (2026-12-15)
+
+
+### Bug Fixes
+
+* **wiremock:** retry idempotent admin calls once on a dropped connection ([200e38a](https://github.com/bearingsoftware/component-test-framework/commit/200e38a03e5cfc370556885fa038295253873960))
+* **wiremock:** retry idempotent admin calls once on a dropped connection ([ad70822](https://github.com/bearingsoftware/component-test-framework/commit/ad70822728b0ccea0d79971249f97637284dd6f2))
+
 ## [0.3.29](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.28...v0.3.29) (2026-12-13)
 
 
