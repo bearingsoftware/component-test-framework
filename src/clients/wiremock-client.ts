@@ -89,6 +89,20 @@ export class WireMockClient {
     return fetch(url, { ...init, signal: AbortSignal.timeout(this.requestTimeout) })
   }
 
+  /**
+   * `fetch`, retried once, immediately when the connection fails before any response.
+   * The far end may have closed a pooled keep-alive socket (SECREPO-1429). Only
+   * for idempotent calls; a timeout or an HTTP response is never retried.
+   */
+  private async fetchIdempotent(url: string, init: RequestInit = {}): Promise<Response> {
+    try {
+      return await this.fetch(url, init)
+    } catch (err) {
+      if (!isStaleSocketError(err)) throw err
+      return this.fetch(url, init)
+    }
+  }
+
   private url(adminPath: string): string {
     if (!this.baseUrl) {
       throw new Error(
@@ -112,10 +126,10 @@ export class WireMockClient {
   async resetAll(): Promise<void> {
     const ns = this.options.namespace
     if (!ns) {
-      const res = await this.fetch(this.url('/__admin/reset'), { method: 'POST' })
+      const res = await this.fetchIdempotent(this.url('/__admin/reset'), { method: 'POST' })
       return this.expectOk(res, 'resetAll')
     }
-    const res = await this.fetch(this.url('/__admin/mappings/remove-by-metadata'), {
+    const res = await this.fetchIdempotent(this.url('/__admin/mappings/remove-by-metadata'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ matchesJsonPath: { expression: `$.${NAMESPACE_KEY}`, equalTo: ns } }),
@@ -128,10 +142,10 @@ export class WireMockClient {
   async resetRequests(): Promise<void> {
     const ns = this.options.namespace
     if (!ns) {
-      const res = await this.fetch(this.url('/__admin/requests'), { method: 'DELETE' })
+      const res = await this.fetchIdempotent(this.url('/__admin/requests'), { method: 'DELETE' })
       return this.expectOk(res, 'resetRequests')
     }
-    const res = await this.fetch(this.url('/__admin/requests/remove'), {
+    const res = await this.fetchIdempotent(this.url('/__admin/requests/remove'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ urlPathPattern: `${escapeRegex(ns)}(/.*)?` }),
@@ -212,7 +226,7 @@ export class WireMockClient {
    * CTF_FAULT_HITS was set carry a key.
    */
   async servedStubKeys(): Promise<string[]> {
-    const res = await this.fetch(this.url('/__admin/requests'))
+    const res = await this.fetchIdempotent(this.url('/__admin/requests'))
     await this.expectOk(res, 'servedStubKeys')
     const data = (await res.json()) as {
       requests?: { wasMatched?: boolean; stubMapping?: { metadata?: Record<string, unknown> } }[]
@@ -618,4 +632,12 @@ function withoutNamespace(logged: unknown, ns: string): unknown {
       : value
   const fixed = { ...request, url: strip(request.url), absoluteUrl: strip(request.absoluteUrl) }
   return entry.request ? { ...entry, request: fixed } : fixed
+}
+
+const STALE_SOCKET_CODES = new Set(['UND_ERR_SOCKET', 'UND_ERR_CLOSED', 'ECONNRESET', 'EPIPE'])
+
+function isStaleSocketError(err: unknown): boolean {
+  if (!(err instanceof TypeError)) return false
+  const code = (err.cause as { code?: unknown } | undefined)?.code
+  return typeof code === 'string' && STALE_SOCKET_CODES.has(code)
 }
