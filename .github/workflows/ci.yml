@@ -60,7 +60,7 @@ jobs:
       # COMPONENT-23: the stub builder and GraphQL integration tests run
       # against a real WireMock; without WIREMOCK_URL they skip.
       wiremock:
-        image: wiremock/wiremock:3.13.2
+        image: wiremock/wiremock:3.13.3
         ports: ["58445:8080"]
     env:
       REDIS_URL: redis://localhost:56391
@@ -120,7 +120,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
       wiremock:
-        image: wiremock/wiremock:3.13.2
+        image: wiremock/wiremock:3.13.3
         ports: ["58443:8080"]
     steps:
       - uses: actions/checkout@v7
@@ -197,7 +197,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       wiremock:
-        image: wiremock/wiremock:3.13.2
+        image: wiremock/wiremock:3.13.3
         ports: ["58443:8080"]
     steps:
       - uses: actions/checkout@v7
@@ -240,7 +240,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
       wiremock:
-        image: wiremock/wiremock:3.13.2
+        image: wiremock/wiremock:3.13.3
         ports: ["58444:8080"]
     steps:
       - uses: actions/checkout@v7
