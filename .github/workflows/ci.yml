@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 jobs:
   lint:
@@ -276,7 +278,8 @@ jobs:
   # files only: no services, and no PR code runs to produce it. Uploaded as the
   # ctf-evidence artifact, the name risk-gate looks for.
   evidence:
-    if: "!startsWith(github.head_ref, 'release-please--')"
+    # Compares with the pull request's base, which a push to main doesn't have.
+    if: "github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
