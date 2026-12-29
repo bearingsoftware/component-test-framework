@@ -7,6 +7,9 @@ tiers:
     paths:
       - ".github/workflows/**"
       - ".github/actions/**"
+      - ".gitleaksignore"
+      - ".gitleaks.toml"
+      - "osv-scanner.toml"
       - ".github/review-tiers.yml"
       - ".github/CODEOWNERS"
       - "release-please-config.json"

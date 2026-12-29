@@ -84,7 +84,7 @@ Branch from `main` and open a pull request. `risk-gate` gives it a tier from the
 
 - tier 0: docs only; merges on green checks.
 - tier 1: the default.
-- tier 2: sensitive (workflows, release config, publish scripts, `src/support/`); recorded as needing two approvals including a code owner. A maintainer listed there may attest a self-review with the `tier2-self-reviewed` label.
+- tier 2: sensitive (workflows, the scan actions and their ignore files, release config, publish scripts, `src/support/`); recorded as needing two approvals including a code owner. A maintainer listed there may attest a self-review with the `tier2-self-reviewed` label.
 
 ## Releases
 
