@@ -7,7 +7,7 @@ Services under test run against real infrastructure (PostgreSQL, Redis) while ex
 ## Installation
 
 ```bash
-npm install --save-dev @bearingsoftware/component-test-framework @cucumber/cucumber typescript@5 ts-node @types/node
+npm install --save-dev @bearingsoftware/component-test-framework @cucumber/cucumber typescript@6 ts-node @types/node
 ```
 
 Playwright (`@playwright/test`) is optional -- only needed if you use the `@ui` tagged features. It is loaded when the first `@ui` scenario starts, so suites without UI scenarios don't need it installed to run. The published type declarations still reference Playwright's types, so type-checking with `skipLibCheck: false` needs it installed.
@@ -34,7 +34,7 @@ docker compose up -d --wait # WireMock, on port 8443
 npx cucumber-js
 ```
 
-`ctf init` takes `--with wiremock,postgres,redis,mailpit,spa` to add services (the default is `wiremock`) and `--force` to overwrite files. It prints the packages it needs, such as `@cucumber/cucumber ts-node typescript@5 @types/node`. The scenario it writes stubs an endpoint on WireMock, calls it through an operation in `support/operation-map.ts`, and checks the response:
+`ctf init` takes `--with wiremock,postgres,redis,mailpit,spa` to add services (the default is `wiremock`) and `--force` to overwrite files. It prints the packages it needs, such as `@cucumber/cucumber ts-node typescript@6 @types/node`. The scenario it writes stubs an endpoint on WireMock, calls it through an operation in `support/operation-map.ts`, and checks the response:
 
 ```gherkin
 Scenario: A stubbed endpoint answers

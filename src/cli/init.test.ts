@@ -77,6 +77,13 @@ describe('ctf init', () => {
     expect(read('docker-compose.yml')).toContain(IMAGES.wiremock)
     expect(read('docker-compose.yml')).not.toContain('postgres')
     expect(read('features/example.feature')).toContain('hello operation')
+    // The typecheck below can't catch a missing "types": src loads Node's types itself.
+    expect(JSON.parse(read('tsconfig.json')).compilerOptions).toMatchObject({
+      module: 'commonjs',
+      moduleResolution: 'bundler',
+      rootDir: '.',
+      types: ['node'],
+    })
   })
 
   it.each(COMBINATIONS)('writes the files for --with %s', (...pieces) => {
@@ -135,40 +142,73 @@ describe('ctf init', () => {
 
   // The generated code compiled against the package's own sources, with the
   // package name mapped to src, so it needs no build and no install.
+  const scaffoldOptions = () => {
+    const { options, errors } = ts.convertCompilerOptionsFromJson(
+      JSON.parse(read('tsconfig.json')).compilerOptions,
+      dir,
+    )
+    expect(errors).toEqual([])
+    return options
+  }
+  const typecheck = (files: string[], overrides: ts.CompilerOptions = {}) => {
+    const entries = Object.entries({
+      '@bearingsoftware/component-test-framework': [path.join(REPO, 'src/index.ts')],
+      '@bearingsoftware/component-test-framework/*': [path.join(REPO, 'src/*')],
+    })
+    const options: ts.CompilerOptions = {
+      ...scaffoldOptions(),
+      // src is compiled here too, and lies outside the scaffold.
+      rootDir: path.parse(dir).root,
+      allowJs: true,
+      checkJs: true,
+      noEmit: true,
+      paths: Object.fromEntries(entries),
+      typeRoots: [path.join(REPO, 'node_modules', '@types')],
+      ...overrides,
+    }
+    const program = ts.createProgram(
+      files.map((f) => path.join(dir, f)),
+      options,
+    )
+    return ts
+      .getPreEmitDiagnostics(program)
+      .filter((d) => !d.file || path.resolve(d.file.fileName).startsWith(dir))
+      .map(
+        (d) =>
+          `${d.file?.fileName ?? 'options'}: TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`,
+      )
+  }
+
   it.each(COMBINATIONS)(
     'generates setup.ts and cucumber.js that typecheck for --with %s',
     (...pieces) => {
       main(['init', dir, '--with', pieces.join(',')])
-      const entries = Object.entries({
-        '@bearingsoftware/component-test-framework': ['src/index.ts'],
-        '@bearingsoftware/component-test-framework/*': ['src/*'],
-      })
-      const options: ts.CompilerOptions = {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
-        moduleResolution: ts.ModuleResolutionKind.Node10,
-        strict: true,
-        esModuleInterop: true,
-        skipLibCheck: true,
-        allowJs: true,
-        checkJs: true,
-        noEmit: true,
-        baseUrl: REPO,
-        paths: Object.fromEntries(entries),
-        typeRoots: [path.join(REPO, 'node_modules', '@types')],
-        types: ['node'],
-      }
-      const roots = written()
-        .filter((f) => f === 'cucumber.js' || f.endsWith('.ts'))
-        .map((f) => path.join(dir, f))
-      const program = ts.createProgram(roots, options)
-      const diagnostics = ts
-        .getPreEmitDiagnostics(program)
-        .filter((d) => d.file && path.resolve(d.file.fileName).startsWith(dir))
-        .map((d) => `${d.file?.fileName}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`)
-      expect(diagnostics).toEqual([])
+      const roots = written().filter((f) => f === 'cucumber.js' || f.endsWith('.ts'))
+      expect(typecheck(roots)).toEqual([])
     },
+    20000,
   )
+
+  it('generates a cucumber.mjs that typechecks with --containers', () => {
+    main(['init', dir, '--with', 'wiremock,postgres,redis', '--containers'])
+    // Node runs cucumber.mjs as an ES module; the tsconfig's CommonJS is for ts-node.
+    expect(typecheck(['cucumber.mjs'], { module: ts.ModuleKind.ESNext })).toEqual([])
+  }, 20000)
+
+  // ts-node's transpile-only mode compiles one file at a time into an outDir.
+  it('generates a tsconfig.json that transpiles one file without option errors', () => {
+    main(['init', dir])
+    const { diagnostics } = ts.transpileModule(read('support/setup.ts'), {
+      fileName: path.join(dir, 'support/setup.ts'),
+      reportDiagnostics: true,
+      compilerOptions: {
+        ...scaffoldOptions(),
+        outDir: path.join(dir, '.ts-node'),
+        configFilePath: path.join(dir, 'tsconfig.json'),
+      },
+    })
+    expect(diagnostics?.map((d) => d.code)).toEqual([])
+  })
 })
 
 describe('ctf init output details', () => {
@@ -221,7 +261,7 @@ describe('ctf init output details', () => {
     main(['init', dir])
     let out = vi.mocked(console.log).mock.calls.flat().join('\n')
     expect(out).toContain(
-      'npm install --save-dev @cucumber/cucumber ts-node typescript@5 @types/node\n',
+      'npm install --save-dev @cucumber/cucumber ts-node typescript@6 @types/node\n',
     )
     expect(out).toContain('docker compose up -d --wait')
     expect(out).not.toContain('playwright')
@@ -252,8 +292,11 @@ describe('ctf init output details', () => {
     expect(main(['init', dir])).toBe(0)
     expect(read('tsconfig.json')).toBe('{ "mine": true }\n')
     const out = vi.mocked(console.log).mock.calls.flat().join('\n')
-    expect(out).toContain('Kept your tsconfig.json')
+    expect(out).toContain('Kept your tsconfig.json. With TypeScript 6')
+    expect(out).toContain('"rootDir": "."')
+    expect(out).toContain('"moduleResolution": "bundler"')
     expect(out).toContain('esModuleInterop')
+    expect(out).toContain('"types": ["node"]')
     expect(main(['init', dir, '--force'])).toBe(0)
     expect(read('tsconfig.json')).toBe('{ "mine": true }\n')
     expect(read('cucumber.js')).toContain('cucumberPreset()')
