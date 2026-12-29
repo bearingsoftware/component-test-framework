@@ -1,6 +1,6 @@
-# Copied from bearingsoftware/code-standards .github/actions/osv-scanner at origin/main 7bf011e
-# (v1.4.1-65-g7bf011e; the action isn't in the v1.4.1 tag). This repo is public, so it can't
-# use the private action. Re-copy the whole folder rather than editing it here.
+# Copied from bearingsoftware/code-standards .github/actions/osv-scanner at commit
+# 7bf011e2bbe52776187160845e1b9a75fdf5b8b3 (v1.4.1-65-g7bf011e; not in the v1.4.1 tag). This repo
+# is public, so it can't use the private action. Re-copy the whole folder rather than editing it.
 name: osv-scanner
 description: Scan every tracked lockfile for known vulnerabilities.
 inputs:
