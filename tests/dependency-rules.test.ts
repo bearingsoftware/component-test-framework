@@ -23,8 +23,56 @@ function cruise(files: Record<string, string>): { status: number | null; output:
   return { status: run.status, output: run.stdout + run.stderr }
 }
 
-const imports = (from: string) => `import { x } from '${from}'\nexport const y = x\n`
 const leaf = 'export const x = 1\n'
+
+// Bottom to top. Written out here rather than read from the config, so that a
+// folder dropped from a layer there fails a case instead of dropping one.
+const layers = [
+  { name: 'base', rule: 'base-points-inward', members: ['types/', 'utils/', 'pages/'] },
+  {
+    name: 'lib',
+    rule: 'lib-points-inward',
+    members: ['clients/', 'faults/', 'mocking/', 'openapi/', 'support/', 'container.ts'],
+  },
+  { name: 'adapters', rule: 'adapters-point-inward', members: ['adapters/', 'spa/', 'stubs/'] },
+  { name: 'wiring', rule: 'wiring-points-inward', members: ['support/hooks.ts'] },
+  { name: 'steps', rule: 'steps-point-inward', members: ['steps/', 'playwright-test/'] },
+  { name: 'entry', rule: '', members: ['index.ts', 'cli/'] },
+]
+
+const source = (member: string) => `src/${member.endsWith('/') ? `${member}from.ts` : member}`
+const target = (member: string) => `src/${member.endsWith('/') ? `${member}leaf.ts` : member}`
+
+/** A tree in which every member of each layer imports every target it's given. */
+function tree(edges: [from: string, to: string][]): Record<string, string> {
+  const files: Record<string, string> = {}
+  for (const [, to] of edges) files[to] = leaf
+  const imported = new Map<string, string[]>()
+  for (const [from, to] of edges) imported.set(from, [...(imported.get(from) ?? []), to])
+  for (const [from, targets] of imported) {
+    const lines = targets.map((to, i) => {
+      const relative = path.posix.relative(path.posix.dirname(from), to.replace(/\.ts$/, ''))
+      const specifier = relative.startsWith('.') ? relative : `./${relative}`
+      return `import { x as x${i} } from '${specifier}'\nexport const y${i} = x${i}\n`
+    })
+    files[from] = leaf + lines.join('')
+  }
+  return files
+}
+
+const edgesBetween = (from: string[], to: string[]): [string, string][] =>
+  from.flatMap((f) =>
+    to.map((t): [string, string] => [source(f), target(t)]).filter(([a, b]) => a !== b),
+  )
+
+const upward = layers.flatMap((low, i) =>
+  layers.slice(i + 1).map((high) => ({
+    rule: low.rule,
+    low: low.name,
+    high: high.name,
+    edges: edgesBetween(low.members, high.members),
+  })),
+)
 
 afterEach(() => {
   if (dir) fs.rmSync(dir, { recursive: true, force: true })
@@ -32,44 +80,51 @@ afterEach(() => {
 })
 
 describe('dependency rules', () => {
-  it('passes imports that point down the layers, and tests that reach up', () => {
-    const { status, output } = cruise({
-      'src/utils/leaf.ts': leaf,
-      'src/support/lib.ts': imports('../utils/leaf'),
-      'src/support/hooks.ts': imports('../adapters/a'),
-      'src/adapters/a.ts': imports('../support/lib').replace('y =', 'x ='),
-      'src/steps/s.ts': imports('../support/hooks').replace('x', 'y as x'),
-      'src/index.ts': imports('./steps/s'),
-      'src/utils/leaf.test.ts': imports('../steps/s'),
-    })
+  it('passes every import within a layer or down, and tests that reach up', () => {
+    const allowed = layers.flatMap((layer, i) =>
+      edgesBetween(
+        layer.members,
+        layers.slice(0, i + 1).flatMap((l) => l.members),
+      ),
+    )
+    const { status, output } = cruise(
+      tree([...allowed, ['src/utils/leaf.test.ts', 'src/steps/leaf.ts']]),
+    )
     expect(output).toContain('no dependency violations found')
     expect(status).toBe(0)
   })
 
-  it.each([
-    ['base-points-inward', 'src/utils/bad.ts', 'src/support/target.ts'],
-    ['lib-points-inward', 'src/clients/bad.ts', 'src/adapters/target.ts'],
-    ['lib-points-inward', 'src/container.ts', 'src/steps/target.ts'],
-    ['adapters-point-inward', 'src/adapters/bad.ts', 'src/support/hooks.ts'],
-    ['wiring-points-inward', 'src/support/hooks.ts', 'src/steps/target.ts'],
-    ['steps-point-inward', 'src/steps/bad.ts', 'src/index.ts'],
-  ])('%s fails %s importing %s', (rule, from, to) => {
-    const relative = path.posix.relative(path.posix.dirname(from), to.replace(/\.ts$/, ''))
-    const { status, output } = cruise({
-      [to]: leaf,
-      [from]: imports(relative.startsWith('.') ? relative : `./${relative}`),
-    })
-    expect(output).toContain(`error ${rule}: ${from}`)
+  it.each(upward)('$rule fails $low importing $high', ({ rule, edges }) => {
+    const { status, output } = cruise(tree(edges))
+    for (const [from, to] of edges) expect(output).toContain(`error ${rule}: ${from} → ${to}`)
     expect(status).not.toBe(0)
   })
 
   it.each([
-    ['value', 'import'],
-    ['type-only', 'import type'],
-  ])('fails a %s cycle', (_kind, keyword) => {
+    ['imported by a layer', { 'src/support/a.ts': "export { x } from '../newdir/b'\n" }, leaf],
+    ['importing a layer', {}, "export { x } from '../steps/s'\n"],
+    ['on its own', {}, leaf],
+  ])('fails a module in no layer, %s', (_case, others, content) => {
     const { status, output } = cruise({
-      'src/support/a.ts': `${keyword} { B } from './b'\nexport type A = typeof B\nexport const A = 1\n`,
-      'src/support/b.ts': `${keyword} { A } from './a'\nexport type B = typeof A\nexport const B = 1\n`,
+      'src/steps/s.ts': leaf,
+      'src/newdir/b.ts': content,
+      ...others,
+    })
+    expect(output).toContain('error unknown-layer: src/newdir/b.ts')
+    expect(status).not.toBe(0)
+  })
+
+  it.each([
+    ['a value', 'src/support/b.ts', 'import', 'const'],
+    ['a type-only', 'src/support/b.ts', 'import type', 'type'],
+    ['a test file in a', 'src/support/b.test.ts', 'import', 'const'],
+  ])('fails %s cycle', (_kind, other, keyword, declare) => {
+    const module = (name: string, from: string, dependency: string) =>
+      `${keyword} { ${dependency} } from '${from}'\nexport ${declare} ${name} = ` +
+      (declare === 'const' ? `() => ${dependency}\n` : `${dependency} | null\n`)
+    const { status, output } = cruise({
+      'src/support/a.ts': module('A', `./${path.posix.basename(other, '.ts')}`, 'B'),
+      [other]: module('B', './a', 'A'),
     })
     expect(output).toContain('error no-circular')
     expect(status).not.toBe(0)
