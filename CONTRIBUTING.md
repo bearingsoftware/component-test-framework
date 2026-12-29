@@ -89,6 +89,6 @@ Branch from `main` and open a pull request. `risk-gate` gives it a tier from the
 ## Releases
 
 1. Merging to `main` opens or updates a release-please pull request with the version bump and changelog.
-2. Merging that pull request tags the release. `release.yml` then runs the whole CI workflow and, only if it passes, publishes to GitHub Packages and attaches the `dist` tarball to the release.
+2. Merging that pull request tags the release. `release.yml` then runs the whole CI and security workflows and, only if both pass, publishes to GitHub Packages and attaches the `dist` tarball to the release.
 
-If the tests fail at that point the tag exists but nothing is published: re-run the failed jobs if it was flaky, otherwise fix it on `main` and release again. Snapshot builds for local use are in [docs/publishing.md](docs/publishing.md).
+If the tests or scans fail at that point the tag exists but nothing is published: re-run the failed jobs if it was flaky, otherwise fix it on `main` and release again. Snapshot builds for local use are in [docs/publishing.md](docs/publishing.md).

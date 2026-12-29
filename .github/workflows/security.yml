@@ -10,10 +10,14 @@ on:
     branches: [main]
   schedule:
     - cron: "23 6 * * 1"
+  # release.yml scans the commit it is about to publish.
+  workflow_call:
 
+# The workflow name keeps release.yml's call out of the group of this workflow's own run on the
+# same push, which would otherwise cancel one of them.
 concurrency:
-  group: security-${{ github.ref }}
-  cancel-in-progress: true
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
