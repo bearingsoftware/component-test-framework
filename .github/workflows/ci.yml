@@ -93,7 +93,19 @@ jobs:
           MAILPIT_SMTP: localhost:51025
           DATABASE_URL: postgres://postgres:postgres@localhost:55442/ctf_unit
           WIREMOCK_URL: http://localhost:58445
-        run: npm run test:unit
+        run: >-
+          npm run test:unit -- --coverage.enabled
+          --coverage.thresholds.lines=88
+          --coverage.thresholds.statements=87
+          --coverage.thresholds.functions=84
+          --coverage.thresholds.branches=82
+      # Straight after the tests that write it, before the later steps run vitest again.
+      - name: Upload coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: error
       - name: Run the Redis client tests against Valkey
         env:
           VALKEY_URL: redis://localhost:56393
