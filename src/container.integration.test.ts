@@ -5,7 +5,7 @@ import { restartContainer, startContainer, stopContainer } from './container'
 
 const dockerUp = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0
 const NAME = `ctf39-it-${process.pid}`
-const PORT = 57440
+const PORT = Number(process.env.CONTAINER_TEST_PORT ?? 57440)
 
 describe.skipIf(!dockerUp)('container control against Docker', () => {
   afterAll(() => {
