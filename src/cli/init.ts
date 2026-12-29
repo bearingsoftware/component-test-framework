@@ -65,10 +65,11 @@ const TSCONFIG = `{
   "compilerOptions": {
     "target": "ES2022",
     "module": "commonjs",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   }
 }
 `
@@ -360,7 +361,7 @@ export function initProject(
 export function nextSteps(dir: string, pieces: Piece[], containers = false): string {
   const chosen = normalisePieces(pieces)
   const spa = chosen.includes('spa')
-  const packages = ['@cucumber/cucumber', 'ts-node', 'typescript@5', '@types/node']
+  const packages = ['@cucumber/cucumber', 'ts-node', 'typescript@6', '@types/node']
   if (spa) packages.push('@playwright/test')
   if (containers) {
     packages.push('testcontainers')

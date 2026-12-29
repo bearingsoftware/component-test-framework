@@ -107,7 +107,7 @@ async function main() {
         tarball,
         '@cucumber/cucumber',
         'ts-node',
-        'typescript@5',
+        'typescript@6',
         '@types/node',
         '@playwright/test',
       ],

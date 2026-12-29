@@ -77,6 +77,12 @@ describe('ctf init', () => {
     expect(read('docker-compose.yml')).toContain(IMAGES.wiremock)
     expect(read('docker-compose.yml')).not.toContain('postgres')
     expect(read('features/example.feature')).toContain('hello operation')
+    // The typecheck below can't catch a missing "types": src loads Node's types itself.
+    expect(JSON.parse(read('tsconfig.json')).compilerOptions).toMatchObject({
+      module: 'commonjs',
+      moduleResolution: 'bundler',
+      types: ['node'],
+    })
   })
 
   it.each(COMBINATIONS)('writes the files for --with %s', (...pieces) => {
@@ -140,23 +146,21 @@ describe('ctf init', () => {
     (...pieces) => {
       main(['init', dir, '--with', pieces.join(',')])
       const entries = Object.entries({
-        '@bearingsoftware/component-test-framework': ['src/index.ts'],
-        '@bearingsoftware/component-test-framework/*': ['src/*'],
+        '@bearingsoftware/component-test-framework': [path.join(REPO, 'src/index.ts')],
+        '@bearingsoftware/component-test-framework/*': [path.join(REPO, 'src/*')],
       })
+      const scaffolded = ts.convertCompilerOptionsFromJson(
+        JSON.parse(read('tsconfig.json')).compilerOptions,
+        dir,
+      )
+      expect(scaffolded.errors).toEqual([])
       const options: ts.CompilerOptions = {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
-        moduleResolution: ts.ModuleResolutionKind.Node10,
-        strict: true,
-        esModuleInterop: true,
-        skipLibCheck: true,
+        ...scaffolded.options,
         allowJs: true,
         checkJs: true,
         noEmit: true,
-        baseUrl: REPO,
         paths: Object.fromEntries(entries),
         typeRoots: [path.join(REPO, 'node_modules', '@types')],
-        types: ['node'],
       }
       const roots = written()
         .filter((f) => f === 'cucumber.js' || f.endsWith('.ts'))
@@ -164,10 +168,14 @@ describe('ctf init', () => {
       const program = ts.createProgram(roots, options)
       const diagnostics = ts
         .getPreEmitDiagnostics(program)
-        .filter((d) => d.file && path.resolve(d.file.fileName).startsWith(dir))
-        .map((d) => `${d.file?.fileName}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`)
+        .filter((d) => !d.file || path.resolve(d.file.fileName).startsWith(dir))
+        .map(
+          (d) =>
+            `${d.file?.fileName ?? 'options'}: TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`,
+        )
       expect(diagnostics).toEqual([])
     },
+    20000,
   )
 })
 
@@ -221,7 +229,7 @@ describe('ctf init output details', () => {
     main(['init', dir])
     let out = vi.mocked(console.log).mock.calls.flat().join('\n')
     expect(out).toContain(
-      'npm install --save-dev @cucumber/cucumber ts-node typescript@5 @types/node\n',
+      'npm install --save-dev @cucumber/cucumber ts-node typescript@6 @types/node\n',
     )
     expect(out).toContain('docker compose up -d --wait')
     expect(out).not.toContain('playwright')
@@ -253,7 +261,9 @@ describe('ctf init output details', () => {
     expect(read('tsconfig.json')).toBe('{ "mine": true }\n')
     const out = vi.mocked(console.log).mock.calls.flat().join('\n')
     expect(out).toContain('Kept your tsconfig.json')
+    expect(out).toContain('"moduleResolution": "bundler"')
     expect(out).toContain('esModuleInterop')
+    expect(out).toContain('"types": ["node"]')
     expect(main(['init', dir, '--force'])).toBe(0)
     expect(read('tsconfig.json')).toBe('{ "mine": true }\n')
     expect(read('cucumber.js')).toContain('cucumberPreset()')

@@ -188,7 +188,7 @@ function init(args: string[]): number {
   }
   if (keptTsconfig) {
     console.log(
-      `\nKept your tsconfig.json. ts-node needs "module": "commonjs", "moduleResolution": "node" and "esModuleInterop": true in it.`,
+      `\nKept your tsconfig.json. ts-node needs "module": "commonjs", "moduleResolution": "bundler", "esModuleInterop": true and "types": ["node"] in it.`,
     )
   }
   console.log(nextSteps(dir, names as Piece[], containers))
