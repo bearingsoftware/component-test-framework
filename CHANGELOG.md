@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.31](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.30...v0.3.31) (2026-12-29)
+
+
+### Features
+
+* **cli:** ctf init scaffolds TypeScript 6 projects (COMPONENT-60) ([b823336](https://github.com/bearingsoftware/component-test-framework/commit/b823336a7b537a5b0a156ca910fec3e8e5e621a9))
+* **cli:** scaffold TypeScript 6 projects from ctf init ([9f26ab6](https://github.com/bearingsoftware/component-test-framework/commit/9f26ab6e85b595d6bc7d96af385c9169553d9be4))
+
+
+### Bug Fixes
+
+* **build:** load optional packages with require, ready for node16 modules ([a3d1e10](https://github.com/bearingsoftware/component-test-framework/commit/a3d1e1097da9046cc5500c083c862d91c98f5fb4))
+* **build:** use commonjs modules with bundler resolution ([8245711](https://github.com/bearingsoftware/component-test-framework/commit/8245711756ab8177b2eb61cd6c1713497029ae06))
+* **cli:** set rootDir in the scaffolded tsconfig ([1b16bd1](https://github.com/bearingsoftware/component-test-framework/commit/1b16bd13b67f98c03f264aa9ef094ec663c12fe2))
+* **playwright-test:** keep the published d.ts and js identical to main ([f706454](https://github.com/bearingsoftware/component-test-framework/commit/f70645486863e4b17b094aa29fde5400abffd26e))
+* **playwright-test:** name @playwright/test in defineFixtures' return type ([e53ed90](https://github.com/bearingsoftware/component-test-framework/commit/e53ed901cf0777d3840c7debf31769ac9f8007ed))
+
+
+### Reverts
+
+* drop the require-based lazy loads added for node16 ([3e3c52c](https://github.com/bearingsoftware/component-test-framework/commit/3e3c52cb85ed05264aa485eb5a0d783f047d4647))
+
 ## [0.3.30](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.29...v0.3.30) (2026-12-15)
 
 
