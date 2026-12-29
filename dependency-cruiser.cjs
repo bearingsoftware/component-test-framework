@@ -11,7 +11,8 @@
 //   entry    src/*.ts (the package's exports), cli
 
 const base = '^src/(types|utils|pages)/'
-const lib = '^src/(clients|faults|mocking|openapi|support)/|^src/container\\.ts$'
+const lib =
+  '^src/(clients|faults|mocking|openapi)/|^src/support/(?!hooks\\.ts$)|^src/container\\.ts$'
 const adapters = '^src/(adapters|spa|stubs)/'
 const wiring = '^src/support/hooks\\.ts$'
 const steps = '^src/(steps|playwright-test)/'
@@ -20,13 +21,16 @@ const entry = '^src/cli/|^src/(?!container\\.ts$)[^/]+\\.ts$'
 // The template's no-orphans is left out: preset.ts is an entry that imports and
 // is imported by nothing.
 
+// A new folder under src/ must be added to a layer above, or unknown-layer fails:
+// outside every layer it could carry an import upwards.
+
 // Tests may reach across layers; no-circular still covers them.
 const tests = '\\.test\\.ts$'
 
-const layerRule = (name, from, to, exempt = []) => ({
+const layerRule = (name, from, to) => ({
   name,
   severity: 'error',
-  from: { path: from, pathNot: [tests, ...exempt] },
+  from: { path: from, pathNot: tests },
   to: { path: to },
 })
 
@@ -41,10 +45,20 @@ module.exports = {
       to: { circular: true },
     },
     layerRule('base-points-inward', base, [lib, adapters, wiring, steps, entry]),
-    layerRule('lib-points-inward', lib, [adapters, wiring, steps, entry], [wiring]),
+    layerRule('lib-points-inward', lib, [adapters, wiring, steps, entry]),
     layerRule('adapters-point-inward', adapters, [wiring, steps, entry]),
     layerRule('wiring-points-inward', wiring, [steps, entry]),
     layerRule('steps-point-inward', steps, [entry]),
+  ],
+  // A required dependency that nothing can match, so it fails every module it names.
+  required: [
+    {
+      name: 'unknown-layer',
+      severity: 'error',
+      comment: 'Add the folder to a layer in dependency-cruiser.cjs.',
+      module: { path: '^src/', pathNot: [base, lib, adapters, wiring, steps, entry, tests] },
+      to: { path: '(?!)' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
