@@ -20,6 +20,7 @@ These need no services. Tests that need one skip themselves when its variable is
 
 ```bash
 npm run lint
+npm run lint:deps    # the import layers in dependency-cruiser.cjs
 npm run build
 npm run test:unit
 npm run test:docs    # links in the docs
