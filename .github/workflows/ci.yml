@@ -32,6 +32,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Lint
         run: npm run test:lint
+      - name: Check the import rules
+        run: npm run lint:deps
 
   unit-test:
     if: "!startsWith(github.head_ref, 'release-please--')"
