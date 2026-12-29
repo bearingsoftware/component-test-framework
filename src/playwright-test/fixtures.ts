@@ -163,7 +163,9 @@ function missing(fixture: string, option: string): never {
  *   stubsDir: path.join(__dirname, 'stubs'),
  * })
  */
-export function defineFixtures(options: FixtureOptions) {
+// Double quotes are copied into the published .d.ts, so Prettier must leave them.
+// prettier-ignore
+export function defineFixtures(options: FixtureOptions): import("@playwright/test").TestType<import("@playwright/test").PlaywrightTestArgs & import("@playwright/test").PlaywrightTestOptions & TestFixtures, import("@playwright/test").PlaywrightWorkerArgs & import("@playwright/test").PlaywrightWorkerOptions & WorkerFixtures> {
   const wm = options.wiremock
   const isolate = wm?.isolate ?? true
   const namespaceOf = (info: WorkerInfo) =>
