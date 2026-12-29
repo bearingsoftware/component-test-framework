@@ -6,6 +6,7 @@ tiers:
     description: Sensitive. Recorded as needing two approvals including a code owner.
     paths:
       - ".github/workflows/**"
+      - ".github/actions/**"
       - ".github/review-tiers.yml"
       - ".github/CODEOWNERS"
       - "release-please-config.json"
