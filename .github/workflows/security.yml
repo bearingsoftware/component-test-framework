@@ -41,3 +41,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/osv-scanner
+
+  # The copied actions' own tests, so an edit to them is tested. Like the actions, they need only
+  # what ubuntu-latest has: bash, git, curl, python3 and, for one osv-scanner case, go.
+  action-tests:
+    name: Scan action tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/actions/gitleaks/test.sh
+      - run: bash .github/actions/osv-scanner/test.sh
