@@ -115,16 +115,17 @@ describe('dependency rules', () => {
   })
 
   it.each([
-    ['a value', 'src/support/b.ts', 'import', 'const'],
-    ['a type-only', 'src/support/b.ts', 'import type', 'type'],
-    ['a test file in a', 'src/support/b.test.ts', 'import', 'const'],
-  ])('fails %s cycle', (_kind, other, keyword, declare) => {
+    ['a value', 'a.ts', 'b.ts', 'import', 'const'],
+    ['a type-only', 'a.ts', 'b.ts', 'import type', 'type'],
+    ['a test-file', 'a.test.ts', 'b.test.ts', 'import', 'const'],
+  ])('fails %s cycle', (_kind, first, second, keyword, declare) => {
+    const specifier = (file: string) => `./${path.posix.basename(file, '.ts')}`
     const module = (name: string, from: string, dependency: string) =>
       `${keyword} { ${dependency} } from '${from}'\nexport ${declare} ${name} = ` +
       (declare === 'const' ? `() => ${dependency}\n` : `${dependency} | null\n`)
     const { status, output } = cruise({
-      'src/support/a.ts': module('A', `./${path.posix.basename(other, '.ts')}`, 'B'),
-      [other]: module('B', './a', 'A'),
+      [`src/support/${first}`]: module('A', specifier(second), 'B'),
+      [`src/support/${second}`]: module('B', specifier(first), 'A'),
     })
     expect(output).toContain('error no-circular')
     expect(status).not.toBe(0)
