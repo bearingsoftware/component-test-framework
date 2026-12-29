@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import * as fs from 'fs'
-import Module from 'module'
 import * as os from 'os'
 import * as path from 'path'
 
@@ -38,25 +37,17 @@ vi.mock('@cucumber/cucumber', async (importOriginal) => {
   }
 })
 
+vi.mock('@playwright/test', () => {
+  playwright.loads++
+  const page = { close: vi.fn(), url: () => 'about:blank' }
+  const context = { newPage: vi.fn().mockResolvedValue(page), close: vi.fn() }
+  const browser = { isConnected: () => true, newContext: vi.fn().mockResolvedValue(context) }
+  return { chromium: { launch: vi.fn().mockResolvedValue(browser) } }
+})
+
 import { registerHooks } from './hooks'
 
 const baseOptions = { fixturesDir: './fixtures' }
-
-const page = { close: vi.fn(), url: () => 'about:blank' }
-const context = { newPage: vi.fn().mockResolvedValue(page), close: vi.fn() }
-const browser = { isConnected: () => true, newContext: vi.fn().mockResolvedValue(context) }
-const playwrightModule = { chromium: { launch: vi.fn().mockResolvedValue(browser) } }
-
-// vi.mock only reaches import(); hooks.ts loads Playwright with require.
-beforeEach(() => {
-  const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }
-  const load = loader._load
-  vi.spyOn(loader, '_load').mockImplementation((id, ...rest) => {
-    if (id !== '@playwright/test') return load(id, ...rest)
-    playwright.loads++
-    return playwrightModule
-  })
-})
 
 const fakeWorld = () => ({ resetScenario: vi.fn() }) as Record<string, unknown>
 

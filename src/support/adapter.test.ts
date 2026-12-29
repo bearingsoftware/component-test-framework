@@ -333,8 +333,8 @@ describe('adapters', () => {
     })
 
     it('tolerates registerSpaServer and registerCoverage being called twice, as before', async () => {
-      const { registerSpaServer } = await import('../spa/server.js')
-      const { registerCoverage } = await import('../spa/coverage.js')
+      const { registerSpaServer } = await import('../spa/server')
+      const { registerCoverage } = await import('../spa/coverage')
       const spa = { distDir: '.', apiUrl: 'http://wm.test', defaultPort: 4200 }
       expect(() => {
         registerSpaServer(spa)
