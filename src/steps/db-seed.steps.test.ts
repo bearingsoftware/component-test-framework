@@ -16,15 +16,19 @@ vi.mock('@cucumber/cucumber', async (importOriginal) => {
   return { ...actual, Given: register, When: register, Then: register }
 })
 
-import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions'
 import { DbClient } from '../clients/db-client'
 import './common/db-assertion.steps'
 import './common/db-seed.steps'
 import './worker/generic-service.steps'
 
-const registry = new ParameterTypeRegistry()
-const matching = (text: string) =>
-  [...steps.keys()].filter((e) => new CucumberExpression(e, registry).match(text))
+let matching: (text: string) => string[]
+beforeAll(async () => {
+  const { CucumberExpression, ParameterTypeRegistry } =
+    await import('@cucumber/cucumber-expressions')
+  const registry = new ParameterTypeRegistry()
+  matching = (text) =>
+    [...steps.keys()].filter((e) => new CucumberExpression(e, registry).match(text))
+})
 
 describe('the seed steps (COMPONENT-24)', () => {
   it('are registered', () => {

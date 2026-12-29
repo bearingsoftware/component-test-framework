@@ -1,6 +1,7 @@
 import { Given, Then, When } from '@cucumber/cucumber'
 import { strict as assert } from 'assert'
 import * as path from 'path'
+import { loadFixture } from '../../support/fixtures'
 import type { ComponentTestWorld } from '../../support/world'
 import { eventually, StopRetrying, waitTimeout } from '../../support/eventually'
 import { graphql } from '../../mocking/graphql'
@@ -82,7 +83,6 @@ Given(
     urlPath: string,
     responseFixture: string,
   ) {
-    const { loadFixture } = await import('../../support/fixtures')
     const body = loadFixture('responses', responseFixture, this.config.fixturesDir)
     await this.wiremock.addStub({
       request: { urlPath },

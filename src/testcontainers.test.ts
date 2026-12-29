@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Module from 'module'
 
 const imports = vi.hoisted(() => ({ core: 0, pg: 0, redis: 0 }))
 const stops = vi.hoisted(() => ({ fn: vi.fn() }))
@@ -91,14 +92,27 @@ const ALL = {
   wiremock: { image: 'wiremock/wiremock:3.13.2', mappingsDir: '/tmp/m' },
 }
 
+const factories: Record<string, () => unknown> = {
+  testcontainers: coreFactory,
+  '@testcontainers/postgresql': pgFactory,
+  '@testcontainers/redis': redisFactory,
+}
+
+// vi.doMock only reaches import(); the module under test uses require.
+function mockRequires() {
+  const loader = Module as unknown as { _load: (id: string, ...rest: unknown[]) => unknown }
+  const load = loader._load
+  vi.spyOn(loader, '_load').mockImplementation((id, ...rest) =>
+    Object.hasOwn(factories, id) ? factories[id]() : load(id, ...rest),
+  )
+}
+
 async function fresh(isMainThread = true) {
   vi.resetModules()
   vi.doMock('child_process', () => ({ spawnSync: spawn.fn }))
   vi.doMock('worker_threads', () => ({ isMainThread }))
-  vi.doMock('testcontainers', coreFactory)
-  vi.doMock('@testcontainers/postgresql', pgFactory)
-  vi.doMock('@testcontainers/redis', redisFactory)
-  return import('./testcontainers')
+  mockRequires()
+  return import('./testcontainers.js')
 }
 
 const exitListeners = () =>
@@ -213,7 +227,7 @@ describe('startContainers', () => {
     const { startContainers } = await fresh()
     const err = (await startContainers(ALL).catch((e: Error) => e)) as Error
     expect(err.message).not.toContain('startContainers needs')
-    expect((err.cause as Error).message).toContain("'some-dep'")
+    expect(err.message).toContain("'some-dep'")
   })
 
   it('treats an empty variable as unset', async () => {

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
-import { CucumberExpression, ParameterTypeRegistry } from '@cucumber/cucumber-expressions'
 
 const registered = vi.hoisted(() => [] as string[])
 
@@ -32,8 +31,10 @@ describe('GraphQL steps are not ambiguous with existing steps (COMPONENT-23)', (
         .map((f) => path.join(full, f))
     })
     for (const file of modules) await import(file)
-    ;(await import('./redis.steps')).defineRedisSteps()
+    ;(await import('./redis.steps.js')).defineRedisSteps()
 
+    const { CucumberExpression, ParameterTypeRegistry } =
+      await import('@cucumber/cucumber-expressions')
     const registry = new ParameterTypeRegistry()
     const matching = registered.filter((expression) => {
       if (!expression.startsWith('/'))

@@ -269,7 +269,10 @@ export async function launchUi(
 }
 
 export async function loadPlaywright(
-  importer: () => Promise<typeof import('@playwright/test')> = () => import('@playwright/test'),
+  importer: () => Promise<typeof import('@playwright/test')> = () =>
+    // require, not import(): that would load Playwright's ESM build.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    Promise.resolve().then(() => require('@playwright/test') as typeof import('@playwright/test')),
 ): Promise<typeof import('@playwright/test')> {
   try {
     return await importer()

@@ -31,6 +31,8 @@ const ORDER = ['postgres', 'redis', 'wiremock']
 const running: Stoppable[] = []
 let exitHookRegistered = false
 
+// require, not import(): under node16 import() stays ESM in the CommonJS output and
+// would resolve packages by their `import` condition.
 async function load<T>(name: string, importer: () => Promise<T>): Promise<T> {
   try {
     return await importer()
@@ -104,7 +106,10 @@ export async function startContainers(
   const wiremock = wanted('wiremock', 'WIREMOCK_URL') ? options.wiremock : undefined
   if (!postgres && !redis && !wiremock) return { started, skipped }
 
-  const core = await load('testcontainers', () => import('testcontainers'))
+  const core = await load('testcontainers', () =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    Promise.resolve().then(() => require('testcontainers') as typeof import('testcontainers')),
+  )
   const reuse = options.reuse === true
   const keep = (container: Stoppable) => {
     if (!reuse) running.push(container)
@@ -115,9 +120,12 @@ export async function startContainers(
   if (postgres) {
     tasks.push(
       (async () => {
-        const { PostgreSqlContainer } = await load(
-          '@testcontainers/postgresql',
-          () => import('@testcontainers/postgresql'),
+        const { PostgreSqlContainer } = await load('@testcontainers/postgresql', () =>
+          Promise.resolve().then(
+            () =>
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              require('@testcontainers/postgresql') as typeof import('@testcontainers/postgresql'),
+          ),
         )
         let builder = new PostgreSqlContainer(postgres.image)
         if (postgres.database) builder = builder.withDatabase(postgres.database)
@@ -134,9 +142,11 @@ export async function startContainers(
   if (redis) {
     tasks.push(
       (async () => {
-        const { RedisContainer } = await load(
-          '@testcontainers/redis',
-          () => import('@testcontainers/redis'),
+        const { RedisContainer } = await load('@testcontainers/redis', () =>
+          Promise.resolve().then(
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            () => require('@testcontainers/redis') as typeof import('@testcontainers/redis'),
+          ),
         )
         let builder = new RedisContainer(redis.image)
         if (reuse) builder = builder.withReuse()
