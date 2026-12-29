@@ -1,0 +1,30 @@
+# Based on code-standards' overlay-template security.yml. The actions are local copies and the
+# jobs run on GitHub-hosted runners: this repo is public, so it can't use the private actions, and
+# untrusted pull request code must not run on self-hosted runners.
+name: security
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * 1"
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history is scanned
+          persist-credentials: false
+      - uses: ./.github/actions/gitleaks
