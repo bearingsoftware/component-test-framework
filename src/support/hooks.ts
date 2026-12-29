@@ -3,7 +3,7 @@ import type { ITestCaseHookParameter } from '@cucumber/cucumber'
 import { debuglog } from 'node:util'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { ComponentTestWorld } from './world'
-import type { FrameworkConfig, FrameworkOptions } from '../types'
+import type { FrameworkConfig, FrameworkOptions } from './world'
 import { currentWorker, setWorkerPortStride, workerDatabaseUrl, workerRedisUrl } from './worker'
 import {
   initAdapters,

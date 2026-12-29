@@ -2,7 +2,7 @@ import { Before, BeforeAll, After, AfterAll, Status } from '@cucumber/cucumber'
 import type { ITestCaseHookParameter } from '@cucumber/cucumber'
 import type { Adapter, AdapterContext, AnyAdapter, ComponentTestWorld } from './world'
 import { states } from './adapter-states'
-import type { FrameworkConfig } from '../types'
+import type { FrameworkConfig } from './world'
 import { currentWorker } from './worker'
 
 export function defineAdapter<State = undefined>(adapter: Adapter<State>): Adapter<State> {

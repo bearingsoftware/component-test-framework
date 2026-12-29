@@ -1,13 +1,171 @@
 import { World } from '@cucumber/cucumber'
 import type { IWorldOptions, ITestCaseHookParameter } from '@cucumber/cucumber'
 import type { Page, Browser, BrowserContext } from '@playwright/test'
-import type { FrameworkConfig, CallRecord, OperationMap, UIStateSnapshot } from '../types'
+import type {
+  AuthOptions,
+  CallRecord,
+  DiscoverTablesOptions,
+  OperationMap,
+  PageClass,
+  UIStateSnapshot,
+  WorkerIsolationOptions,
+} from '../types'
+import type { MigrationsOptions } from './migrations'
 import type { DbClient } from '../clients/db-client'
 import type { RedisClient, PubSubSubscription } from '../clients/redis-client'
 import type { BasePage } from '../pages/base.page'
 import { WireMockClient } from '../clients/wiremock-client'
 import { adapterState } from './adapter-states'
 import type { WorkerInfo } from './worker'
+
+/**
+ * Points in the framework's per-scenario lifecycle where suite code runs in
+ * a known order, rather than depending on the order hooks were registered.
+ * Each receives the scenario's world.
+ */
+export interface LifecycleHooks {
+  /**
+   * After the framework's per-scenario reset (world state, WireMock reset and
+   * baseline stubs, Redis flush). It runs before the framework's @ui hook, so
+   * there's no page yet, and before Before hooks registered after
+   * registerHooks.
+   */
+  afterReset?: (world: ComponentTestWorld) => unknown | Promise<unknown>
+  /**
+   * When a scenario has failed (including an undefined, ambiguous or pending
+   * step), before anything is torn down: the page is still open, so this is
+   * the place to save a screenshot or the HTML. If it throws, cleanup still
+   * runs and the error is reported after it.
+   */
+  onScenarioFailed?: (
+    world: ComponentTestWorld,
+    scenario: ITestCaseHookParameter,
+  ) => unknown | Promise<unknown>
+  /**
+   * In @ui scenarios, just before the framework closes the page: for
+   * example to collect browser-side coverage. The page is closed even if this
+   * throws.
+   */
+  beforePageClose?: (world: ComponentTestWorld) => unknown | Promise<unknown>
+}
+
+/** Framework configuration — consumers provide their project-specific values. */
+export interface FrameworkConfig {
+  /** Base URL of the API service under test. */
+  apiBaseUrl: string
+  /** Base URL of the web UI under test. */
+  webBaseUrl?: string
+  /** WireMock admin base URL. */
+  wiremockUrl: string
+  /** PostgreSQL connection string for direct DB access. */
+  databaseUrl?: string
+  /** Redis connection string for cache access. */
+  redisUrl?: string
+  /** Path to the consumer's fixtures directory. */
+  fixturesDir: string
+  /**
+   * Root directory for WireMock stub mapping files registered at runtime via
+   * {@link WireMockClient.addStubFromFile}. Defaults to `{fixturesDir}/wiremock`.
+   */
+  wiremockStubsDir?: string
+  /** Consumer-provided OpenAPI operation map. */
+  operationMap?: OperationMap
+  /** How the API issues tokens. See {@link AuthOptions}. */
+  auth?: AuthOptions
+  /** Suite code to run at fixed points in each scenario. See {@link LifecycleHooks}. */
+  hooks?: LifecycleHooks
+  /**
+   * Page objects by name, created for every @ui scenario with its page and
+   * `webBaseUrl` and put in `world.pageRegistry`, so a suite needn't register
+   * them in a hook of its own.
+   */
+  pages?: Record<string, PageClass>
+  /**
+   * WireMock stub directories, relative to `fixturesDir`, each laid out as
+   * `<dir>/mappings/*.json`, loaded after every reset: stubs most scenarios need, such as a login, so each scenario's
+   * own stubs are only what's particular to it. A scenario's stubs are
+   * added later, so they win where both match at the same priority.
+   */
+  wiremockBaseline?: string[]
+  /**
+   * How to clean up after each scenario, for state `cleanupTables` doesn't
+   * cover (another database, a queue, files). Runs after the `cleanupTables`
+   * cleanup when both are set.
+   */
+  cleanup?: (world: ComponentTestWorld) => unknown | Promise<unknown>
+  /**
+   * Tables to clear between scenarios. A list is emptied with DELETE (falling
+   * back to TRUNCATE … CASCADE); `{ discover: true }` reads the schema's tables
+   * instead. See {@link DiscoverTablesOptions}.
+   */
+  cleanupTables?: string[] | DiscoverTablesOptions
+  /**
+   * Keep Cucumber `--parallel` workers apart: WireMock by path prefix,
+   * Postgres by database, Redis by database index. Opt-in, and only used in
+   * a parallel run. See {@link WorkerIsolationOptions}.
+   */
+  workerIsolation?: WorkerIsolationOptions
+  /**
+   * Default timeout in milliseconds for every step and hook, applied through
+   * Cucumber's `setDefaultTimeout`. Cucumber's own default is 5s. Leave unset
+   * to keep whatever the suite configures itself.
+   */
+  defaultStepTimeout?: number
+  /**
+   * Cap in ms for each of the three @ui launch calls (browser, context, page);
+   * also limited by the time left in `uiSetupTimeoutMs`. Positive integer.
+   * Default 15000.
+   */
+  launchTimeoutMs?: number
+  /**
+   * Total budget in ms for the @ui Before hook's launch work. The hook's own
+   * Cucumber timeout is this plus 5s, independent of `setDefaultTimeout`.
+   * Positive integer. Default 45000.
+   */
+  uiSetupTimeoutMs?: number
+  /**
+   * How long waiting steps poll before failing, in ms. Defaults to 1s less
+   * than `defaultStepTimeout`, so a failed wait reports what it was waiting
+   * for before Cucumber's timeout fires. Without either, steps that used to
+   * check once wait up to 4s, and steps that always waited keep their 30s.
+   */
+  waitTimeout?: number
+  /**
+   * How long waits for background work poll before failing, in ms: the DB
+   * record waits and the opt-in WireMock and database waiting steps. Default
+   * 30s, which the record waits have always used.
+   */
+  serviceWaitTimeout?: number
+  /**
+   * Adapters for other technologies, run after the built-in WireMock,
+   * Postgres and Redis ones, in this order. See {@link Adapter}.
+   */
+  adapters?: AnyAdapter[]
+  /**
+   * A command that migrates the database before the suite, once per worker
+   * under a Postgres advisory lock, against `databaseUrl` or, under
+   * `workerIsolation.database`, the template the workers copy. It must be
+   * idempotent. See {@link MigrationsOptions}.
+   */
+  migrations?: MigrationsOptions
+  /** GraphQL mocking for the GraphQL steps. */
+  graphql?: {
+    /** Each service's GraphQL endpoint path. A service with no entry uses `/graphql`. */
+    endpoints?: Record<string, string>
+  }
+}
+
+/**
+ * Options accepted by `registerHooks`. The same as {@link FrameworkConfig},
+ * except the API and WireMock URLs are optional, so a suite that doesn't
+ * call an API or use WireMock can leave them out. A missing URL is stored on
+ * `world.config` as an empty string, and anything that needs it throws a
+ * clear error.
+ */
+export type FrameworkOptions = Omit<FrameworkConfig, 'apiBaseUrl' | 'wiremockUrl'> & {
+  apiBaseUrl?: string
+  wiremockUrl?: string
+}
 
 export interface AdapterContext {
   config: FrameworkConfig
