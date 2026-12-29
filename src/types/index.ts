@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import type { ITestCaseHookParameter } from '@cucumber/cucumber'
 import type { ComponentTestWorld } from '../support/world'
 import type { BasePage } from '../pages/base.page'
-import type { AnyAdapter } from '../support/adapter'
+import type { AnyAdapter } from '../support/world'
 import type { MigrationsOptions } from '../support/migrations'
 
 /** Maps an OpenAPI operationId to its HTTP method and URL path. */

@@ -1,13 +1,49 @@
 import { World } from '@cucumber/cucumber'
-import type { IWorldOptions } from '@cucumber/cucumber'
+import type { IWorldOptions, ITestCaseHookParameter } from '@cucumber/cucumber'
 import type { Page, Browser, BrowserContext } from '@playwright/test'
 import type { FrameworkConfig, CallRecord, OperationMap, UIStateSnapshot } from '../types'
 import type { DbClient } from '../clients/db-client'
 import type { RedisClient, PubSubSubscription } from '../clients/redis-client'
 import type { BasePage } from '../pages/base.page'
 import { WireMockClient } from '../clients/wiremock-client'
-import { adapterState } from './adapter'
-import type { Adapter } from './adapter'
+import { adapterState } from './adapter-states'
+import type { WorkerInfo } from './worker'
+
+export interface AdapterContext {
+  config: FrameworkConfig
+  worker: WorkerInfo
+}
+
+type Hook<Args extends unknown[]> = (...args: Args) => unknown | Promise<unknown>
+
+/**
+ * One technology's lifecycle, so it can be added without changing the core.
+ * `State` is whatever `setup` returns, handed to every later hook and to
+ * `world.adapter(thisAdapter)`.
+ */
+export interface Adapter<State = undefined> {
+  /** Unique within a run. A duplicate throws at registration. */
+  readonly name: string
+  /** At registration. Throw for config mistakes. */
+  validate?(ctx: AdapterContext): void
+  /** Once, at registration. Its return value is the adapter's state. */
+  setup?(ctx: AdapterContext): State
+  beforeAll?: Hook<[AdapterContext, State]>
+  beforeScenario?: Hook<[ComponentTestWorld, State]>
+  onScenarioFailed?: Hook<[ComponentTestWorld, ITestCaseHookParameter, State]>
+  afterScenario?: Hook<[ComponentTestWorld, ITestCaseHookParameter, State]>
+  afterAll?: Hook<[AdapterContext, State]>
+  /** Called once, at registration, after every adapter's `setup`. */
+  registerSteps?(state: State): void
+  /** Milliseconds. Default 30_000. */
+  beforeAllTimeout?: number
+  /** Milliseconds. Default is Cucumber's default timeout. */
+  afterAllTimeout?: number
+}
+
+// Adapters with different states share one list, so the list's element type can't name a state.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyAdapter = Adapter<any>
 
 /**
  * Base Cucumber World for component tests. Consumers can extend this

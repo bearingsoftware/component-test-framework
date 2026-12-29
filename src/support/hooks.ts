@@ -16,7 +16,7 @@ import {
   failed,
 } from './adapter'
 import { markHooksRegistered } from './hooks-state'
-import type { AdapterContext } from './adapter'
+import type { AdapterContext } from './world'
 import { builtinAdapters } from '../adapters/builtin'
 
 /**

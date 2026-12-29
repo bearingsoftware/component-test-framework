@@ -34,7 +34,7 @@ vi.mock('@cucumber/cucumber', async (importOriginal) => {
 
 import { registerHooks } from './hooks'
 import { defineAdapter, registerAdapter } from './adapter'
-import type { Adapter } from './adapter'
+import type { Adapter } from './world'
 import { ComponentTestWorld } from './world'
 import { redisAdapter } from '../adapters/redis'
 import type { RedisClient } from '../clients/redis-client'
