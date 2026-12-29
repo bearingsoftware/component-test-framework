@@ -66,6 +66,7 @@ const TSCONFIG = `{
     "target": "ES2022",
     "module": "commonjs",
     "moduleResolution": "bundler",
+    "rootDir": ".",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

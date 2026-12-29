@@ -44,7 +44,7 @@ Nothing has to change: the root import keeps working. The `…Steps` module expo
    module.exports = { default: cucumberPreset({ tags: 'not @pending' }) }
    ```
 
-TypeScript finds the entry points' types with `"moduleResolution": "node"` as well as `node16`/`bundler`.
+TypeScript finds the entry points' types with `"moduleResolution"` set to `node16` or `bundler`, and on TypeScript 5 also `node`, which TypeScript 6 rejects (TS5107).
 
 ```typescript
 // Types
