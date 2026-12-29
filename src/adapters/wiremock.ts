@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { WireMockClient } from '../clients/wiremock-client'
 import { defineAdapter } from '../support/adapter'
-import type { Adapter } from '../support/adapter'
+import type { Adapter } from '../support/world'
 import type { ITestCaseHookParameter } from '@cucumber/cucumber'
 
 export interface WireMockAdapterOptions {

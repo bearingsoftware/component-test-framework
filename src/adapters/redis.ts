@@ -1,6 +1,6 @@
 import { RedisClient } from '../clients/redis-client'
 import { defineAdapter } from '../support/adapter'
-import type { Adapter } from '../support/adapter'
+import type { Adapter } from '../support/world'
 
 export interface RedisAdapterOptions {
   /** Empty means not configured: only the subscription cleanup runs. */

@@ -1,45 +1,9 @@
 import { Before, BeforeAll, After, AfterAll, Status } from '@cucumber/cucumber'
 import type { ITestCaseHookParameter } from '@cucumber/cucumber'
-import type { ComponentTestWorld } from './world'
-import type { FrameworkConfig } from '../types'
+import type { Adapter, AdapterContext, AnyAdapter, ComponentTestWorld } from './world'
+import { states } from './adapter-states'
+import type { FrameworkConfig } from './world'
 import { currentWorker } from './worker'
-import type { WorkerInfo } from './worker'
-
-export interface AdapterContext {
-  config: FrameworkConfig
-  worker: WorkerInfo
-}
-
-type Hook<Args extends unknown[]> = (...args: Args) => unknown | Promise<unknown>
-
-/**
- * One technology's lifecycle, so it can be added without changing the core.
- * `State` is whatever `setup` returns, handed to every later hook and to
- * `world.adapter(thisAdapter)`.
- */
-export interface Adapter<State = undefined> {
-  /** Unique within a run. A duplicate throws at registration. */
-  readonly name: string
-  /** At registration. Throw for config mistakes. */
-  validate?(ctx: AdapterContext): void
-  /** Once, at registration. Its return value is the adapter's state. */
-  setup?(ctx: AdapterContext): State
-  beforeAll?: Hook<[AdapterContext, State]>
-  beforeScenario?: Hook<[ComponentTestWorld, State]>
-  onScenarioFailed?: Hook<[ComponentTestWorld, ITestCaseHookParameter, State]>
-  afterScenario?: Hook<[ComponentTestWorld, ITestCaseHookParameter, State]>
-  afterAll?: Hook<[AdapterContext, State]>
-  /** Called once, at registration, after every adapter's `setup`. */
-  registerSteps?(state: State): void
-  /** Milliseconds. Default 30_000. */
-  beforeAllTimeout?: number
-  /** Milliseconds. Default is Cucumber's default timeout. */
-  afterAllTimeout?: number
-}
-
-// Adapters with different states share one list, so the list's element type can't name a state.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnyAdapter = Adapter<any>
 
 export function defineAdapter<State = undefined>(adapter: Adapter<State>): Adapter<State> {
   return adapter
@@ -54,19 +18,6 @@ export const FAILED_STATUSES = new Set<string>([
   Status.UNDEFINED,
   Status.PENDING,
 ])
-
-// Per worker: Cucumber gives each parallel worker its own module instances.
-const states = new Map<AnyAdapter, unknown>()
-
-/** The state of a registered adapter. Throws if it isn't registered. */
-export function adapterState<State>(adapter: Adapter<State>): State {
-  if (!states.has(adapter)) {
-    throw new Error(
-      `Adapter "${adapter.name}" isn't registered: pass it in registerHooks({ adapters: [...] }) or to registerAdapter().`,
-    )
-  }
-  return states.get(adapter) as State
-}
 
 /** Run every step even when one throws, then rethrow the first error. */
 export async function runAll(steps: Array<() => unknown>): Promise<void> {

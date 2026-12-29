@@ -2,7 +2,7 @@
 // Cucumber (the Playwright Test fixtures) can use it. The world-based
 // helpers and registerLoginTag are in auth.ts.
 import { requireApiBaseUrl } from './config'
-import type { FrameworkConfig } from '../types'
+import type { FrameworkConfig } from './world'
 import { valueAt } from '../utils/json-path'
 
 export const DEFAULT_TOKEN_PATH = 'access_token'

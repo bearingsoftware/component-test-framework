@@ -11,10 +11,7 @@ export type {
   OperationMap,
   CallRecord,
   UIStateSnapshot,
-  FrameworkConfig,
-  FrameworkOptions,
   AuthOptions,
-  LifecycleHooks,
   PageClass,
   WorkerIsolationOptions,
   DiscoverTablesOptions,
@@ -22,11 +19,12 @@ export type {
 
 // Setup
 export { ComponentTestWorld } from './support/world'
+export type { FrameworkConfig, FrameworkOptions, LifecycleHooks } from './support/world'
 export { loadConfig, requireApiBaseUrl } from './support/config'
 export { loadFixture, listFixtures } from './support/fixtures'
 export { registerHooks } from './support/hooks'
 export { defineAdapter, registerAdapter } from './support/adapter'
-export type { Adapter, AdapterContext } from './support/adapter'
+export type { Adapter, AdapterContext } from './support/world'
 
 // Services under test
 export {

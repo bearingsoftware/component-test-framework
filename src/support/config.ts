@@ -1,4 +1,4 @@
-import type { FrameworkConfig } from '../types'
+import type { FrameworkConfig } from './world'
 
 /**
  * Load framework configuration from environment variables.

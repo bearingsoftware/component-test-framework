@@ -1,7 +1,7 @@
 import { Then } from '@cucumber/cucumber'
 import type { ComponentTestWorld } from '../support/world'
 import { defineAdapter, registerAdapter } from '../support/adapter'
-import type { Adapter } from '../support/adapter'
+import type { Adapter } from '../support/world'
 import { holdsFor, serviceWaitTimeout } from '../support/eventually'
 import {
   MailpitClient,

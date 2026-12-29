@@ -1,6 +1,6 @@
-# Copied from bearingsoftware/code-standards .github/actions/gitleaks at commit
-# 7bf011e2bbe52776187160845e1b9a75fdf5b8b3 (v1.4.1-65-g7bf011e; not in the v1.4.1 tag). This repo
-# is public, so it can't use the private action. Re-copy the whole folder rather than editing it.
+# Copied from bearingsoftware/code-standards .github/actions/gitleaks at v1.5.0 (80e84e2). This
+# repo is public, so it can't use the private action. Re-copy the whole folder rather than
+# editing it.
 name: gitleaks
 description: Scan the whole git history for secrets. Needs a full clone (checkout with fetch-depth 0).
 inputs:

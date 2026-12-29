@@ -1,5 +1,5 @@
 import { defineAdapter, registerAdapter } from '../support/adapter'
-import type { Adapter } from '../support/adapter'
+import type { Adapter } from '../support/world'
 import {
   createCoverageCollector,
   type CoverageCollector,

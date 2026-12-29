@@ -1,6 +1,6 @@
 import { DbClient } from '../clients/db-client'
 import { defineAdapter } from '../support/adapter'
-import type { Adapter } from '../support/adapter'
+import type { Adapter } from '../support/world'
 import { parseCleanupTables } from '../support/cleanup-tables'
 import { runMigrations } from '../support/migrations'
 import type { MigrationsOptions } from '../support/migrations'

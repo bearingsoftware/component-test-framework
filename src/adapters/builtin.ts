@@ -1,5 +1,5 @@
-import type { AnyAdapter } from '../support/adapter'
-import type { FrameworkConfig, FrameworkOptions } from '../types'
+import type { AnyAdapter } from '../support/world'
+import type { FrameworkConfig, FrameworkOptions } from '../support/world'
 import type { WorkerInfo } from '../support/worker'
 import { wiremockNamespace } from '../support/worker'
 import { wiremockAdapter } from './wiremock'
