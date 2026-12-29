@@ -1,0 +1,5 @@
+# tests/playwright-test/stubs/login.json: the WireMock login stub's access_token, a made-up
+# HS256 JWT with a 12-character non-signature that authenticates nothing. Two fingerprints:
+# the commit that added it (COMPONENT-17) and the merge commit that brought it to main.
+5f58cdb6f8efd2730d9c84cc4404461d17fbe06c:tests/playwright-test/stubs/login.json:jwt:6
+5e4aa44837f808c29c3ee9170c0e46883ecda8c7:tests/playwright-test/stubs/login.json:jwt:6

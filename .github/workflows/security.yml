@@ -1,0 +1,55 @@
+# Based on code-standards' overlay-template security.yml. The actions are local copies and the
+# jobs run on GitHub-hosted runners: this repo is public, so it can't use the private actions, and
+# untrusted pull request code must not run on self-hosted runners.
+name: security
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * 1"
+  # release.yml scans the commit it is about to publish.
+  workflow_call:
+
+# The workflow name keeps release.yml's call out of the group of this workflow's own run on the
+# same push, which would otherwise cancel one of them.
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Secrets scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history is scanned
+          persist-credentials: false
+      - uses: ./.github/actions/gitleaks
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/osv-scanner
+
+  # The copied actions' own tests, so an edit to them is tested. Like the actions, they need only
+  # what ubuntu-latest has: bash, git, curl, python3 and, for one osv-scanner case, go.
+  action-tests:
+    name: Scan action tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/actions/gitleaks/test.sh
+      - run: bash .github/actions/osv-scanner/test.sh

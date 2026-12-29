@@ -1,0 +1,17 @@
+# Copied from bearingsoftware/code-standards .github/actions/osv-scanner at commit
+# 7bf011e2bbe52776187160845e1b9a75fdf5b8b3 (v1.4.1-65-g7bf011e; not in the v1.4.1 tag). This repo
+# is public, so it can't use the private action. Re-copy the whole folder rather than editing it.
+name: osv-scanner
+description: Scan every tracked lockfile for known vulnerabilities.
+inputs:
+  exclude:
+    description: Lockfiles to leave out, one exact repo-relative path per line. Each must match.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Scan lockfiles
+      shell: bash
+      env:
+        OSV_EXCLUDE: ${{ inputs.exclude }}
+      run: bash "$GITHUB_ACTION_PATH/scan.sh"
