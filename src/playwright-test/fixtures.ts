@@ -1,7 +1,15 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { test as base } from '@playwright/test'
-import type { Page, WorkerInfo } from '@playwright/test'
+import type {
+  Page,
+  PlaywrightTestArgs,
+  PlaywrightTestOptions,
+  PlaywrightWorkerArgs,
+  PlaywrightWorkerOptions,
+  TestType,
+  WorkerInfo,
+} from '@playwright/test'
 import { WireMockClient } from '../clients/wiremock-client'
 import { startSpaServer, type SpaServer, type SpaServerOptions } from '../spa/spa-server'
 import {
@@ -163,7 +171,12 @@ function missing(fixture: string, option: string): never {
  *   stubsDir: path.join(__dirname, 'stubs'),
  * })
  */
-export function defineFixtures(options: FixtureOptions) {
+export function defineFixtures(
+  options: FixtureOptions,
+): TestType<
+  PlaywrightTestArgs & PlaywrightTestOptions & TestFixtures,
+  PlaywrightWorkerArgs & PlaywrightWorkerOptions & WorkerFixtures
+> {
   const wm = options.wiremock
   const isolate = wm?.isolate ?? true
   const namespaceOf = (info: WorkerInfo) =>
