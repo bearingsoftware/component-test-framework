@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.32](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.31...v0.3.32) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** move minimatch to 11.0.31 for GHSA-p9q2-3w37-w9wr ([ebd66a5](https://github.com/bearingsoftware/component-test-framework/commit/ebd66a5f8cc6c4f789199fa6b7455fafbdf8c9d3))
+* **deps:** move minimatch to 11.0.31 for GHSA-p9q2-3w37-w9wr ([aa48745](https://github.com/bearingsoftware/component-test-framework/commit/aa48745926d3b145cbfb2c7623d42c446b8f16ef))
+
 ## [0.3.31](https://github.com/bearingsoftware/component-test-framework/compare/v0.3.30...v0.3.31) (2026-12-29)
 
 
