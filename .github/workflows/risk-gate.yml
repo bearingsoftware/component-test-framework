@@ -15,9 +15,9 @@ jobs:
       checks: write
       packages: read   # FINCH-549: install the pinned ctf for evidence (compute)
       actions: read    # FINCH-549: read the CI run and its ctf-evidence artifact
-    uses: bearingsoftware/risk-gate/.github/workflows/risk-gate.yml@36c7c25909b6d45c509304e4c4c3684bb03287b1 # main
+    uses: bearingsoftware/risk-gate/.github/workflows/risk-gate.yml@05f582cf2ae48e713d564b9596743bbc62d41879 # main
     with:
-      risk-gate-ref: 36c7c25909b6d45c509304e4c4c3684bb03287b1
+      risk-gate-ref: 05f582cf2ae48e713d564b9596743bbc62d41879
       runs-on: '["ubuntu-latest"]'
       mode: enforce
     secrets:
